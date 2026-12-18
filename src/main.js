@@ -325,7 +325,12 @@ getCurrentWebview().onDragDropEvent(async (event) => {
     const p = (event.payload.paths || []).find((x) => IMAGE_EXT.test(x) || VIDEO_EXT.test(x));
     if (p) await attachPath(p);
   }
-});
+}).catch((e) => console.error('drag-drop listener:', e));
+
+// Fallback: voorkom dat de webview naar het bestand navigeert en toon de overlay
+document.addEventListener('dragover', (e) => { e.preventDefault(); dropOverlay.classList.remove('hidden'); });
+document.addEventListener('dragleave', (e) => { if (e.relatedTarget === null) dropOverlay.classList.add('hidden'); });
+document.addEventListener('drop', (e) => { e.preventDefault(); dropOverlay.classList.add('hidden'); });
 
 // --- gesprekken ---
 async function renderConversationList() {
@@ -382,6 +387,9 @@ async function openConversation(id) {
   settings.active_conversation = id;
   messages = await invoke('get_messages', { id });
   chatEl.innerHTML = '';
+  if (messages.length === 0) {
+    renderMessage({ role: 'system', content: 'Nieuw gesprek — typ een bericht, of sleep een foto/video hierheen 📥' });
+  }
   messages.forEach((m) => { if (m.role !== 'tool') renderMessage(m); });
   await renderConversationList();
 }
