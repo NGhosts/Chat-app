@@ -58,6 +58,11 @@ fn set_wallpaper_locked(locked: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn show_popup(text: String) -> Result<(), String> {
+    tools::show_popup(&text)
+}
+
+#[tauri::command]
 fn list_conversations(state: tauri::State<AppState>) -> Vec<ConversationMeta> {
     state
         .conversations
@@ -153,6 +158,7 @@ fn main() {
             read_file,
             set_wallpaper,
             set_wallpaper_locked,
+            show_popup,
             list_conversations,
             create_conversation,
             rename_conversation,

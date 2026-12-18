@@ -125,3 +125,23 @@ pub fn set_wallpaper_locked(locked: bool) -> Result<(), String> {
 pub fn set_wallpaper_locked(_locked: bool) -> Result<(), String> {
     Err("Vergrendeling wordt alleen op Windows ondersteund".into())
 }
+
+#[cfg(target_os = "windows")]
+pub fn show_popup(text: &str) -> Result<(), String> {
+    let safe = text.chars().take(500).collect::<String>().replace('\'', "''").replace('\n', " ");
+    let ps = format!(
+        "Add-Type -AssemblyName System.Windows.Forms; \
+         [System.Windows.Forms.MessageBox]::Show('{}', 'Companion Chat', 'OK', 'Information') | Out-Null",
+        safe
+    );
+    let status = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &ps])
+        .status()
+        .map_err(|e| format!("PowerShell starten mislukt: {e}"))?;
+    if status.success() { Ok(()) } else { Err("Pop-up tonen mislukt".into()) }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn show_popup(_text: &str) -> Result<(), String> {
+    Err("Pop-ups worden alleen op Windows ondersteund".into())
+}

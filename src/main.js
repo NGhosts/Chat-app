@@ -68,6 +68,18 @@ const TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'mock_popup',
+      description: 'Toon een pop-upvenster met een plagende/tesende tekst. Altijd via gebruikersgoedkeuring.',
+      parameters: {
+        type: 'object',
+        properties: { text: { type: 'string', description: 'De tekst in de pop-up (max 500 tekens)' } },
+        required: ['text'],
+      },
+    },
+  },
 ];
 
 const chatEl = document.getElementById('chat');
@@ -106,6 +118,7 @@ const TOOL_LABELS = {
   read_file: '📄 Bestand lezen',
   set_wallpaper: '🖼️ Achtergrond wijzigen',
   toggle_wallpaper_lock: '🔒 Achtergrond ver-/ontgrendelen',
+  mock_popup: '😜 Plagende pop-up',
 };
 
 function renderToolCard(toolCall) {
@@ -142,6 +155,7 @@ async function runToolDirect(fn, args) {
     case 'read_file': return invoke('read_file', { path: args.path });
     case 'set_wallpaper': return invoke('set_wallpaper', { path: args.path });
     case 'toggle_wallpaper_lock': return invoke('set_wallpaper_locked', { locked: !!args.locked });
+    case 'mock_popup': return invoke('show_popup', { text: String(args.text ?? '') });
     default: throw new Error(`Onbekende tool: ${fn.name}`);
   }
 }
@@ -334,6 +348,7 @@ document.getElementById('save-settings').onclick = async () => {
   settings.personality = document.getElementById('personality').value;
   settings.theme_bg_color = document.getElementById('theme-color').value;
   settings.theme_bg_image = document.getElementById('theme-image').value.trim();
+  settings.mode = document.getElementById('mode').value;
   settings.active_conversation = activeId || '';
   const wasLocked = settings.wallpaper_locked;
   const nowLocked = document.getElementById('wallpaper-lock').checked;
@@ -352,11 +367,28 @@ document.getElementById('save-settings').onclick = async () => {
 function applyTheme() {
   const color = settings.theme_bg_color || '#14121f';
   const img = settings.theme_bg_image || '';
+  document.body.classList.toggle('light', (settings.mode || 'dark') === 'light');
+  document.getElementById('mode-toggle').textContent = (settings.mode || 'dark') === 'light' ? '☀️' : '🌙';
   document.body.style.background = img
     ? `url("${img}") center/cover no-repeat fixed, ${color}`
     : color;
   document.documentElement.style.setProperty('--bg', color);
 }
+
+document.getElementById('mode-toggle').onclick = async () => {
+  settings.mode = (settings.mode || 'dark') === 'light' ? 'dark' : 'light';
+  document.getElementById('mode').value = settings.mode;
+  applyTheme();
+  await invoke('save_settings', { settings });
+};
+
+document.getElementById('forget-chat').onclick = async () => {
+  if (!activeId) return;
+  messages = [];
+  chatEl.innerHTML = '';
+  await persist();
+  renderMessage({ role: 'system', content: 'Gesprek vergeten — de AI kent de vorige berichten niet meer.' });
+};
 
 (async () => {
   settings = await invoke('get_settings');
@@ -368,6 +400,7 @@ function applyTheme() {
   document.getElementById('personality').value = settings.personality || 'standaard';
   document.getElementById('theme-color').value = settings.theme_bg_color || '#14121f';
   document.getElementById('theme-image').value = settings.theme_bg_image || '';
+  document.getElementById('mode').value = settings.mode || 'dark';
   renderFolderList();
   applyTheme();
   await renderConversationList();

@@ -61,6 +61,20 @@ header {
 }
 header h1 { font-size: 1.1rem; margin: 0; }
 header button { background: none; border: none; color: var(--text); font-size: 1.2rem; cursor: pointer; }
+.header-actions { display: flex; gap: 0.4rem; align-items: center; }
+.header-actions #forget-chat { font-size: 0.75rem; color: var(--muted); border: 1px solid #ffffff33; border-radius: 6px; padding: 0.2rem 0.5rem; }
+
+body.light {
+  --bg: #f4f2fa;
+  --panel: #ffffff;
+  --text: #1c1a2e;
+  --muted: #6b6685;
+}
+body.light .msg.assistant { color: var(--text); }
+body.light .msg.user { color: #fff; }
+body.light #conversation-list li.active { background: #00000014; }
+body.light #settings-panel input, body.light #settings-panel select,
+body.light #input, body.light #conversation-list li input { border-color: #00000033; }
 
 #settings-panel {
   position: absolute;

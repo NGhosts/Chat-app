@@ -15,6 +15,7 @@ pub struct Settings {
     pub personality: String,
     pub theme_bg_color: String,
     pub theme_bg_image: String,
+    pub mode: String,
     pub active_conversation: String,
 }
 

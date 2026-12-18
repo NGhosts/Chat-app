@@ -16,7 +16,11 @@
       <div id="main">
         <header>
           <h1 id="chat-title">Companion Chat</h1>
-          <button id="settings-btn" title="Instellingen">⚙</button>
+          <div class="header-actions">
+            <button id="forget-chat" title="Vergeet dit gesprek (historie wissen)">🧠 vergeet</button>
+            <button id="mode-toggle" title="Wissel licht/donker">🌙</button>
+            <button id="settings-btn" title="Instellingen">⚙</button>
+          </div>
         </header>
 
         <aside id="settings-panel" class="hidden">
@@ -46,6 +50,12 @@
             <option value="roleplay">Meeslepende roleplay-partner (18+, consensueel)</option>
           </select>
           <h3>Uiterlijk</h3>
+          <label>Modus
+            <select id="mode">
+              <option value="dark">Donker</option>
+              <option value="light">Licht</option>
+            </select>
+          </label>
           <label>Achtergrondkleur
             <input id="theme-color" type="color" value="#14121f" />
           </label>
