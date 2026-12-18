@@ -210,7 +210,7 @@ async function callModel() {
 
 async function persist() {
   if (!activeId) return;
-  try { await invoke('save_messages', { id: activeId, messages }); } catch (e) { console.error(e); }
+  try { await invoke('save_messages', { id: activeId, messages }); } catch (e) { renderMessage({ role: 'system', content: `Opslaan mislukt: ${e}` }); }
 }
 
 async function runAgent() {
@@ -260,6 +260,7 @@ composer.addEventListener('submit', async (e) => {
   messages.push(userMsg);
   renderMessage(userMsg);
   clearAttachment();
+  await persist();
   try {
     await runAgent();
   } catch (err) {
