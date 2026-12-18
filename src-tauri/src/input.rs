@@ -15,11 +15,11 @@ mod imp {
                     if code >= 0 && MOUSE_LOCKED.load(Ordering::SeqCst) {
                         return 1; // slik het muis-event in
                     }
-                    CallNextHookEx(0, code, _wparam, _lparam)
+                    CallNextHookEx(std::ptr::null_mut(), code, _wparam, _lparam)
                 }
-                SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), 0, 0);
+                SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), std::ptr::null_mut(), 0);
                 let mut msg: MSG = std::mem::zeroed();
-                while GetMessageW(&mut msg, 0, 0, 0) > 0 {}
+                while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {}
             });
         }
         Ok(())
