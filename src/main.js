@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { onDragDropEvent } from '@tauri-apps/api/webview';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 
 const MODEL = 'mistral-large-latest';
 const API_URL = 'https://api.mistral.ai/v1/chat/completions';
@@ -300,12 +300,10 @@ async function attachImagePath(p) {
   }
 }
 
-onDragDropEvent(async (event) => {
+getCurrentWebview().onDragDropEvent(async (event) => {
   if (event.payload.type === 'drop') {
     const img = (event.payload.paths || []).find((p) => /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(p));
     if (img) await attachImagePath(img);
-  } else if (event.payload.type === 'over') {
-    event.payload.preventDefault?.();
   }
 });
 
