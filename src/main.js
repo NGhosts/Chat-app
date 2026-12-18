@@ -356,13 +356,23 @@ async function runAgent() {
 
     if (!choice.tool_calls || choice.tool_calls.length === 0) break;
 
+    const screenshots = [];
     for (const tc of choice.tool_calls) {
       const result = await executeTool(tc);
       const content = typeof result === 'string' ? result : JSON.stringify(result);
       messages.push({ role: 'tool', tool_call_id: tc.id, name: tc.function.name, content: tc.function.name === 'ui_screenshot' ? 'ok' : content });
       if (tc.function.name === 'ui_screenshot' && typeof result === 'string' && result.startsWith('data:image')) {
-        messages.push({ role: 'user', content: [{ type: 'text', text: 'Hier is de screenshot van het scherm:' }, { type: 'image_url', image_url: { url: result } }] });
+        screenshots.push(result);
       }
+    }
+    if (screenshots.length > 0) {
+      messages.push({
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Hier is de screenshot van het scherm:' },
+          ...screenshots.map((url) => ({ type: 'image_url', image_url: { url } })),
+        ],
+      });
     }
     await persist();
   }
