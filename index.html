@@ -14,6 +14,7 @@
       </aside>
 
       <div id="main">
+        <div id="drop-overlay" class="hidden">📥 Laat los om toe te voegen</div>
         <header>
           <h1 id="chat-title">Companion Chat</h1>
           <div class="header-actions">
@@ -73,7 +74,7 @@
 
         <form id="composer">
           <button type="button" id="attach-btn" title="Foto toevoegen">📎</button>
-          <div id="attach-preview" class="hidden"><img id="attach-img" alt="" /><button type="button" id="attach-remove">✕</button></div>
+          <div id="attach-preview" class="hidden"><img id="attach-img" alt="" /><span id="attach-label"></span><button type="button" id="attach-remove">✕</button></div>
           <input id="input" type="text" placeholder="Typ een bericht…" autocomplete="off" />
           <button type="submit">Verstuur</button>
         </form>

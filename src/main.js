@@ -251,6 +251,9 @@ composer.addEventListener('submit', async (e) => {
   let userMsg;
   if (pendingImage) {
     userMsg = { role: 'user', content: [{ type: 'text', text }, { type: 'image_url', image_url: { url: pendingImage } }] };
+  } else if (pendingVideo) {
+    const name = pendingVideo.split(/[\\/]/).pop();
+    userMsg = { role: 'user', content: `🎬 Video envoyer: ${name}\nBestandspad: ${pendingVideo}\n${text}` };
   } else {
     userMsg = { role: 'user', content: text };
   }
@@ -267,43 +270,59 @@ composer.addEventListener('submit', async (e) => {
   }
 });
 
-// --- foto-upload ---
+// --- media-upload (foto + video) ---
+const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|bmp)$/i;
+const VIDEO_EXT = /\.(mp4|mov|webm|mkv|avi)$/i;
 let pendingImage = null;
+let pendingVideo = null;
 const attachPreview = document.getElementById('attach-preview');
 const attachImg = document.getElementById('attach-img');
+const attachLabel = document.getElementById('attach-label');
+const dropOverlay = document.getElementById('drop-overlay');
 
 document.getElementById('attach-btn').onclick = async () => {
-  const p = await invoke('pick_image');
-  if (!p) return;
-  try {
-    pendingImage = await invoke('read_image_data_url', { path: p });
-    attachImg.src = pendingImage;
-    attachPreview.classList.remove('hidden');
-  } catch (e) {
-    renderMessage({ role: 'system', content: `Foto laden mislukt: ${e}` });
-  }
+  const p = await invoke('pick_media');
+  if (p) await attachPath(p);
 };
 document.getElementById('attach-remove').onclick = clearAttachment;
 function clearAttachment() {
   pendingImage = null;
+  pendingVideo = null;
   attachPreview.classList.add('hidden');
   attachImg.src = '';
+  attachImg.style.display = '';
+  attachLabel.textContent = '';
 }
 
-async function attachImagePath(p) {
+async function attachPath(p) {
+  clearAttachment();
   try {
-    pendingImage = await invoke('read_image_data_url', { path: p });
-    attachImg.src = pendingImage;
-    attachPreview.classList.remove('hidden');
+    if (IMAGE_EXT.test(p)) {
+      pendingImage = await invoke('read_image_data_url', { path: p });
+      attachImg.src = pendingImage;
+      attachImg.style.display = '';
+      attachPreview.classList.remove('hidden');
+    } else if (VIDEO_EXT.test(p)) {
+      pendingVideo = p;
+      attachImg.style.display = 'none';
+      attachLabel.textContent = '🎬 ' + p.split(/[\\/]/).pop();
+      attachPreview.classList.remove('hidden');
+    }
   } catch (e) {
-    renderMessage({ role: 'system', content: `Foto laden mislukt: ${e}` });
+    renderMessage({ role: 'system', content: `Media laden mislukt: ${e}` });
   }
 }
 
 getCurrentWebview().onDragDropEvent(async (event) => {
-  if (event.payload.type === 'drop') {
-    const img = (event.payload.paths || []).find((p) => /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(p));
-    if (img) await attachImagePath(img);
+  const t = event.payload.type;
+  if (t === 'enter' || t === 'over') {
+    dropOverlay.classList.remove('hidden');
+  } else if (t === 'leave' || t === 'drop') {
+    dropOverlay.classList.add('hidden');
+  }
+  if (t === 'drop') {
+    const p = (event.payload.paths || []).find((x) => IMAGE_EXT.test(x) || VIDEO_EXT.test(x));
+    if (p) await attachPath(p);
   }
 });
 

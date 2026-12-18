@@ -36,6 +36,14 @@ fn pick_image() -> Option<String> {
 }
 
 #[tauri::command]
+fn pick_media() -> Option<String> {
+    rfd::FileDialog::new()
+        .add_filter("Media", &["jpg", "jpeg", "png", "gif", "webp", "bmp", "mp4", "mov", "webm", "mkv", "avi"])
+        .pick_file()
+        .map(|p| p.display().to_string())
+}
+
+#[tauri::command]
 fn list_files(state: tauri::State<AppState>, folder: String) -> Result<Vec<String>, String> {
     let settings = state.settings.lock().unwrap().clone();
     tools::list_files(&settings, &folder)
@@ -159,6 +167,7 @@ fn main() {
             save_settings,
             pick_folder,
             pick_image,
+            pick_media,
             list_files,
             read_file,
             set_wallpaper,
