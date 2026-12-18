@@ -1,0 +1,101 @@
+use crate::state::Settings;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const MAX_READ_BYTES: u64 = 1_000_000;
+const MAX_LIST_ENTRIES: usize = 500;
+
+fn canonical(path: &str) -> Result<PathBuf, String> {
+    Path::new(path)
+        .canonicalize()
+        .map_err(|e| format!("Pad niet gevonden: {path} ({e})"))
+}
+
+pub fn is_within_allowed(settings: &Settings, path: &str) -> Result<bool, String> {
+    let target = canonical(path)?;
+    for folder in &settings.allowed_folders {
+        if let Ok(base) = canonical(folder) {
+            if target.starts_with(&base) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+pub fn list_files(settings: &Settings, folder: &str) -> Result<Vec<String>, String> {
+    let base = canonical(folder)?;
+    if !is_within_allowed(settings, folder)? {
+        return Err("Map valt buiten de goedgekeurde mappen".into());
+    }
+    let mut out = Vec::new();
+    walk(&base, &base, &mut out)?;
+    out.sort();
+    out.truncate(MAX_LIST_ENTRIES);
+    Ok(out)
+}
+
+fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
+    if out.len() >= MAX_LIST_ENTRIES {
+        return Ok(());
+    }
+    let entries = fs::read_dir(dir).map_err(|e| e.to_string())?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            walk(base, &path, out)?;
+        } else if let Ok(rel) = path.strip_prefix(base) {
+            out.push(rel.display().to_string());
+        }
+    }
+    Ok(())
+}
+
+pub fn read_file(settings: &Settings, path: &str) -> Result<String, String> {
+    if !is_within_allowed(settings, path)? {
+        return Err("Bestand valt buiten de goedgekeurde mappen".into());
+    }
+    let meta = fs::metadata(path).map_err(|e| e.to_string())?;
+    if meta.len() > MAX_READ_BYTES {
+        return Err("Bestand is groter dan 1 MB".into());
+    }
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[cfg(target_os = "windows")]
+pub fn set_wallpaper(path: &str) -> Result<(), String> {
+    let p = Path::new(path);
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_lowercase())
+        .unwrap_or_default();
+    if !["jpg", "jpeg", "png", "bmp"].contains(&ext.as_str()) {
+        return Err("Alleen jpg, jpeg, png of bmp".into());
+    }
+    if !p.exists() {
+        return Err("Bestand bestaat niet".into());
+    }
+    let ps = format!(
+        "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class W {{\n \
+         [DllImport(\"user32.dll\", SetLastError = true, CharSet = CharSet.Unicode)]\n \
+         public static extern bool SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);\n \
+         }}'; [W]::SystemParametersInfo(20, 0, '{}', 3)",
+        path.replace('\'', "''")
+    );
+    let status = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &ps])
+        .status()
+        .map_err(|e| format!("PowerShell starten mislukt: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("Achtergrond wijzigen mislukt".into())
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_wallpaper(_path: &str) -> Result<(), String> {
+    Err("Achtergrond wijzigen wordt alleen op Windows ondersteund".into())
+}
