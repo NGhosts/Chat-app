@@ -122,6 +122,11 @@ fn ui_lock_mouse(locked: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn set_approval_armed(armed: bool) -> Result<(), String> {
+    input::set_approval_armed(armed)
+}
+
+#[tauri::command]
 fn list_conversations(state: tauri::State<AppState>) -> Vec<ConversationMeta> {
     state
         .conversations
@@ -205,6 +210,7 @@ fn save_messages(state: tauri::State<AppState>, id: String, messages: Vec<ChatMe
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            input::set_app_handle(app.handle().clone());
             app.manage(load_state(app.handle()));
             Ok(())
         })
@@ -229,6 +235,7 @@ fn main() {
             ui_focus_window,
             ui_screenshot,
             ui_lock_mouse,
+            set_approval_armed,
             list_conversations,
             create_conversation,
             rename_conversation,

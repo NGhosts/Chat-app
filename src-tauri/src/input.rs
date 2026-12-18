@@ -3,6 +3,44 @@ mod imp {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     static MOUSE_LOCKED: AtomicBool = AtomicBool::new(false);
+    static APPROVAL_ARMED: AtomicBool = AtomicBool::new(false);
+    static APP_HANDLE: std::sync::Mutex<Option<tauri::AppHandle>> = std::sync::Mutex::new(None);
+
+    pub fn set_app_handle(h: tauri::AppHandle) {
+        *APP_HANDLE.lock().unwrap() = Some(h);
+    }
+
+    pub fn set_approval_armed(armed: bool) -> Result<(), String> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            CallNextHookEx, GetMessageW, SetWindowsHookExW, KBDLLHOOKSTRUCT, MSG,
+            WH_KEYBOARD_LL, WM_KEYDOWN,
+        };
+        APPROVAL_ARMED.store(armed, Ordering::SeqCst);
+        static STARTED: AtomicBool = AtomicBool::new(false);
+        if armed && !STARTED.swap(true, Ordering::SeqCst) {
+            std::thread::spawn(|| unsafe {
+                unsafe extern "system" fn kb_proc(code: i32, wparam: usize, lparam: isize) -> isize {
+                    if code >= 0 && wparam == WM_KEYDOWN as usize && APPROVAL_ARMED.load(Ordering::SeqCst) {
+                        let kb = &*(lparam as *const KBDLLHOOKSTRUCT);
+                        let vk = kb.vkCode as i32;
+                        let action = if vk == 0x0D { Some("approve") } else if vk == 0x1B { Some("deny") } else { None };
+                        if let Some(a) = action {
+                            if let Some(h) = APP_HANDLE.lock().unwrap().as_ref() {
+                                use tauri::Emitter;
+                                let _ = h.emit("approval-hotkey", a);
+                            }
+                            return 1; // toets inslikken
+                        }
+                    }
+                    CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
+                }
+                SetWindowsHookExW(WH_KEYBOARD_LL, Some(kb_proc), std::ptr::null_mut(), 0);
+                let mut msg: MSG = std::mem::zeroed();
+                while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {}
+            });
+        }
+        Ok(())
+    }
 
     pub fn set_mouse_locked(locked: bool) -> Result<(), String> {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -160,3 +198,7 @@ pub fn focus_window(_query: &str) -> Result<String, String> { Err("alleen Window
 pub fn screenshot_data_url() -> Result<String, String> { Err("alleen Windows".into()) }
 #[cfg(not(target_os = "windows"))]
 pub fn set_mouse_locked(_locked: bool) -> Result<(), String> { Err("alleen Windows".into()) }
+#[cfg(not(target_os = "windows"))]
+pub fn set_approval_armed(_armed: bool) -> Result<(), String> { Ok(()) }
+#[cfg(not(target_os = "windows"))]
+pub fn set_app_handle(_h: tauri::AppHandle) {}

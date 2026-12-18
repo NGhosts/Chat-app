@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { listen } from '@tauri-apps/api/event';
 
 const MODEL = 'mistral-large-latest';
 const API_URL = 'https://api.mistral.ai/v1/chat/completions';
@@ -249,6 +250,13 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') { e.preventDefault(); pendingApprovals[0].deny(); }
 });
 
+// Globale sneltoetsen (ook als een andere app gefocust is): Enter=goedkeuren, Esc=weigeren
+listen('approval-hotkey', (event) => {
+  if (pendingApprovals.length === 0) return;
+  if (event.payload === 'approve') pendingApprovals[0].approve();
+  else if (event.payload === 'deny') pendingApprovals[0].deny();
+});
+
 function renderToolCard(toolCall) {
   const fn = toolCall.function;
   const div = document.createElement('div');
@@ -276,10 +284,12 @@ function renderToolCard(toolCall) {
       div.remove();
       const i = pendingApprovals.indexOf(entry);
       if (i >= 0) pendingApprovals.splice(i, 1);
+      if (pendingApprovals.length === 0) invoke('set_approval_armed', { armed: false }).catch(() => {});
     }
     approve.onclick = entry.approve;
     deny.onclick = entry.deny;
     pendingApprovals.push(entry);
+    invoke('set_approval_armed', { armed: true }).catch(() => {});
   });
 }
 
