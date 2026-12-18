@@ -100,6 +100,33 @@ pub fn set_wallpaper(_path: &str) -> Result<(), String> {
     Err("Achtergrond wijzigen wordt alleen op Windows ondersteund".into())
 }
 
+const MAX_IMAGE_BYTES: u64 = 10_000_000;
+
+pub fn read_image_data_url(path: &str) -> Result<String, String> {
+    let p = Path::new(path);
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_lowercase())
+        .unwrap_or_default();
+    let mime = match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        _ => return Err("Alleen jpg, jpeg, png, gif, webp of bmp".into()),
+    };
+    let meta = fs::metadata(p).map_err(|e| e.to_string())?;
+    if meta.len() > MAX_IMAGE_BYTES {
+        return Err("Afbeelding is groter dan 10 MB".into());
+    }
+    let bytes = fs::read(p).map_err(|e| e.to_string())?;
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(format!("data:{mime};base64,{b64}"))
+}
+
 #[cfg(target_os = "windows")]
 pub fn set_wallpaper_locked(locked: bool) -> Result<(), String> {
     let value = if locked { "1" } else { "0" };

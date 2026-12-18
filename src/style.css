@@ -121,6 +121,13 @@ body.light #input, body.light #conversation-list li input { border-color: #00000
 .tool-card .approve { background: var(--accent); color: #fff; }
 .tool-card .deny { background: #444; color: var(--text); }
 
-#composer { display: flex; gap: 0.5rem; padding: 0.7rem; background: var(--panel); }
+#composer { display: flex; gap: 0.5rem; padding: 0.7rem; background: var(--panel); align-items: center; }
 #input { flex: 1; padding: 0.6rem; border-radius: 8px; border: 1px solid #ffffff33; background: var(--bg); color: var(--text); }
 #composer button { padding: 0.6rem 1.2rem; border: none; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
+#attach-btn { background: #444 !important; }
+#attach-preview { position: relative; display: flex; align-items: center; }
+#attach-preview.hidden { display: none; }
+#attach-preview img { max-height: 48px; border-radius: 6px; border: 1px solid var(--accent); }
+#attach-remove { position: absolute; top: -6px; right: -6px; padding: 0 0.3rem !important; border-radius: 50% !important; background: #ff7c7c !important; font-size: 0.7rem; }
+
+.msg img.chat-img { max-width: 260px; border-radius: 8px; display: block; margin-top: 0.3rem; }

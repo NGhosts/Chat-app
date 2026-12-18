@@ -108,7 +108,20 @@ function contentToText(c) {
 function renderMessage(msg) {
   const div = document.createElement('div');
   div.className = `msg ${msg.role}`;
-  div.textContent = contentToText(msg.content);
+  if (Array.isArray(msg.content)) {
+    for (const part of msg.content) {
+      if (part?.type === 'image_url' && part.image_url?.url) {
+        const img = document.createElement('img');
+        img.className = 'chat-img';
+        img.src = part.image_url.url;
+        div.appendChild(img);
+      } else {
+        div.appendChild(document.createTextNode(typeof part === 'string' ? part : part?.text ?? ''));
+      }
+    }
+  } else {
+    div.textContent = contentToText(msg.content);
+  }
   chatEl.appendChild(div);
   chatEl.scrollTop = chatEl.scrollHeight;
 }
@@ -234,8 +247,15 @@ composer.addEventListener('submit', async (e) => {
   }
   inputEl.value = '';
   busy = true;
-  messages.push({ role: 'user', content: text });
-  renderMessage(messages[messages.length - 1]);
+  let userMsg;
+  if (pendingImage) {
+    userMsg = { role: 'user', content: [{ type: 'text', text }, { type: 'image_url', image_url: { url: pendingImage } }] };
+  } else {
+    userMsg = { role: 'user', content: text };
+  }
+  messages.push(userMsg);
+  renderMessage(userMsg);
+  clearAttachment();
   try {
     await runAgent();
   } catch (err) {
@@ -245,6 +265,29 @@ composer.addEventListener('submit', async (e) => {
     inputEl.focus();
   }
 });
+
+// --- foto-upload ---
+let pendingImage = null;
+const attachPreview = document.getElementById('attach-preview');
+const attachImg = document.getElementById('attach-img');
+
+document.getElementById('attach-btn').onclick = async () => {
+  const p = await invoke('pick_image');
+  if (!p) return;
+  try {
+    pendingImage = await invoke('read_image_data_url', { path: p });
+    attachImg.src = pendingImage;
+    attachPreview.classList.remove('hidden');
+  } catch (e) {
+    renderMessage({ role: 'system', content: `Foto laden mislukt: ${e}` });
+  }
+};
+document.getElementById('attach-remove').onclick = clearAttachment;
+function clearAttachment() {
+  pendingImage = null;
+  attachPreview.classList.add('hidden');
+  attachImg.src = '';
+}
 
 // --- gesprekken ---
 async function renderConversationList() {
@@ -364,13 +407,17 @@ document.getElementById('save-settings').onclick = async () => {
   document.getElementById('settings-status').textContent = 'Opgeslagen (lokaal).';
 };
 
+function fileUrl(p) {
+  return 'file:///' + p.replace(/\\/g, '/').replace(/^\/+/, '');
+}
+
 function applyTheme() {
   const color = settings.theme_bg_color || '#14121f';
   const img = settings.theme_bg_image || '';
   document.body.classList.toggle('light', (settings.mode || 'dark') === 'light');
   document.getElementById('mode-toggle').textContent = (settings.mode || 'dark') === 'light' ? '☀️' : '🌙';
   document.body.style.background = img
-    ? `url("${img}") center/cover no-repeat fixed, ${color}`
+    ? `url("${fileUrl(img)}") center/cover no-repeat fixed, ${color}`
     : color;
   document.documentElement.style.setProperty('--bg', color);
 }

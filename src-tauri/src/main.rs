@@ -63,6 +63,11 @@ fn show_popup(text: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn read_image_data_url(path: String) -> Result<String, String> {
+    tools::read_image_data_url(&path)
+}
+
+#[tauri::command]
 fn list_conversations(state: tauri::State<AppState>) -> Vec<ConversationMeta> {
     state
         .conversations
@@ -159,6 +164,7 @@ fn main() {
             set_wallpaper,
             set_wallpaper_locked,
             show_popup,
+            read_image_data_url,
             list_conversations,
             create_conversation,
             rename_conversation,
