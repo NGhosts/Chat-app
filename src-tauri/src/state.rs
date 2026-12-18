@@ -16,6 +16,7 @@ pub struct Settings {
     pub theme_bg_color: String,
     pub theme_bg_image: String,
     pub mode: String,
+    pub proactive_mocking: bool,
     pub active_conversation: String,
 }
 

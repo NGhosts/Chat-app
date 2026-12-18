@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { onDragDropEvent } from '@tauri-apps/api/webview';
 
 const MODEL = 'mistral-large-latest';
 const API_URL = 'https://api.mistral.ai/v1/chat/completions';
@@ -289,6 +290,25 @@ function clearAttachment() {
   attachImg.src = '';
 }
 
+async function attachImagePath(p) {
+  try {
+    pendingImage = await invoke('read_image_data_url', { path: p });
+    attachImg.src = pendingImage;
+    attachPreview.classList.remove('hidden');
+  } catch (e) {
+    renderMessage({ role: 'system', content: `Foto laden mislukt: ${e}` });
+  }
+}
+
+onDragDropEvent(async (event) => {
+  if (event.payload.type === 'drop') {
+    const img = (event.payload.paths || []).find((p) => /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(p));
+    if (img) await attachImagePath(img);
+  } else if (event.payload.type === 'over') {
+    event.payload.preventDefault?.();
+  }
+});
+
 // --- gesprekken ---
 async function renderConversationList() {
   conversations = await invoke('list_conversations');
@@ -301,7 +321,7 @@ async function renderConversationList() {
     if (c.id === activeId) li.classList.add('active');
     const name = document.createElement('span');
     name.textContent = c.name;
-    name.ondblclick = async () => {
+    const startRename = () => {
       const input = document.createElement('input');
       input.value = c.name;
       li.innerHTML = '';
@@ -313,7 +333,15 @@ async function renderConversationList() {
       };
       input.onkeydown = (ev) => { if (ev.key === 'Enter') input.blur(); };
     };
+    name.ondblclick = startRename;
     li.appendChild(name);
+    const edit = document.createElement('button');
+    edit.className = 'del';
+    edit.style.color = 'var(--muted)';
+    edit.textContent = '✏️';
+    edit.title = 'Naam wijzigen';
+    edit.onclick = (ev) => { ev.stopPropagation(); startRename(); };
+    li.appendChild(edit);
     const del = document.createElement('button');
     del.className = 'del';
     del.textContent = '✕';
@@ -392,6 +420,7 @@ document.getElementById('save-settings').onclick = async () => {
   settings.theme_bg_color = document.getElementById('theme-color').value;
   settings.theme_bg_image = document.getElementById('theme-image').value.trim();
   settings.mode = document.getElementById('mode').value;
+  settings.proactive_mocking = document.getElementById('proactive-mocking').checked;
   settings.active_conversation = activeId || '';
   const wasLocked = settings.wallpaper_locked;
   const nowLocked = document.getElementById('wallpaper-lock').checked;
@@ -407,18 +436,21 @@ document.getElementById('save-settings').onclick = async () => {
   document.getElementById('settings-status').textContent = 'Opgeslagen (lokaal).';
 };
 
-function fileUrl(p) {
-  return 'file:///' + p.replace(/\\/g, '/').replace(/^\/+/, '');
-}
-
-function applyTheme() {
+async function applyTheme() {
   const color = settings.theme_bg_color || '#14121f';
   const img = settings.theme_bg_image || '';
   document.body.classList.toggle('light', (settings.mode || 'dark') === 'light');
   document.getElementById('mode-toggle').textContent = (settings.mode || 'dark') === 'light' ? '☀️' : '🌙';
-  document.body.style.background = img
-    ? `url("${fileUrl(img)}") center/cover no-repeat fixed, ${color}`
-    : color;
+  let bg = color;
+  if (img) {
+    try {
+      const dataUrl = await invoke('read_image_data_url', { path: img });
+      bg = `url("${dataUrl}") center/cover no-repeat fixed, ${color}`;
+    } catch (e) {
+      console.error('achtergrondafbeelding laden mislukt', e);
+    }
+  }
+  document.body.style.background = bg;
   document.documentElement.style.setProperty('--bg', color);
 }
 
@@ -448,6 +480,7 @@ document.getElementById('forget-chat').onclick = async () => {
   document.getElementById('theme-color').value = settings.theme_bg_color || '#14121f';
   document.getElementById('theme-image').value = settings.theme_bg_image || '';
   document.getElementById('mode').value = settings.mode || 'dark';
+  document.getElementById('proactive-mocking').checked = !!settings.proactive_mocking;
   renderFolderList();
   applyTheme();
   await renderConversationList();
@@ -461,4 +494,32 @@ document.getElementById('forget-chat').onclick = async () => {
       renderMessage({ role: 'system', content: `Opstart-actie mislukt: ${e}` });
     }
   }
+
+  setInterval(async () => {
+    if (!settings.proactive_mocking || busy || !settings.api_key) return;
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${settings.api_key}`,
+        },
+        body: JSON.stringify({
+          model: MODEL,
+          messages: [
+            { role: 'system', content: 'Genereer ALLEEN één korte plagende zin in het Nederlands (max 15 woorden) waarmee je de gebruiker op een grappige manier mokt. Geen uitleg, alleen de zin.' },
+            { role: 'user', content: 'Plaag me.' },
+          ],
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const text = contentToText(data.choices[0].message.content);
+      if (text) {
+        messages.push({ role: 'assistant', content: `😜 ${text}` });
+        renderMessage(messages[messages.length - 1]);
+        await persist();
+      }
+    } catch { /* negeer */ }
+  }, 5 * 60 * 1000);
 })();
