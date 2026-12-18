@@ -57,10 +57,17 @@ let settings = { api_key: '', allowed_folders: [], preapproved_read_files: false
 let messages = [];
 let busy = false;
 
+function contentToText(c) {
+  if (c == null) return '';
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) return c.map((p) => (typeof p === 'string' ? p : p?.text ?? '')).join('');
+  return String(c);
+}
+
 function renderMessage(msg) {
   const div = document.createElement('div');
   div.className = `msg ${msg.role}`;
-  div.textContent = msg.content ?? '';
+  div.textContent = contentToText(msg.content);
   chatEl.appendChild(div);
   chatEl.scrollTop = chatEl.scrollHeight;
   return div;
@@ -144,7 +151,7 @@ async function runAgent() {
   for (let i = 0; i < 6; i++) {
     const data = await callModel();
     const choice = data.choices[0].message;
-    const assistantMsg = { role: 'assistant', content: choice.content ?? '', tool_calls: choice.tool_calls ?? null };
+    const assistantMsg = { role: 'assistant', content: contentToText(choice.content), tool_calls: choice.tool_calls ?? null };
     messages.push(assistantMsg);
     renderMessage(assistantMsg);
 
