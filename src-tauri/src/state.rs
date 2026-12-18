@@ -10,6 +10,12 @@ pub struct Settings {
     pub allowed_folders: Vec<String>,
     pub preapproved_read_files: bool,
     pub preapproved_set_wallpaper: bool,
+    pub wallpaper_locked: bool,
+    pub startup_wallpaper: String,
+    pub personality: String,
+    pub theme_bg_color: String,
+    pub theme_bg_image: String,
+    pub active_conversation: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -25,25 +31,66 @@ pub struct ChatMessage {
     pub name: Option<String>,
 }
 
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Conversation {
+    pub id: String,
+    pub name: String,
+    pub created_at: u64,
+    pub messages: Vec<ChatMessage>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct ConversationMeta {
+    pub id: String,
+    pub name: String,
+    pub created_at: u64,
+}
+
 pub struct AppState {
     pub settings: Mutex<Settings>,
-    pub history: Mutex<Vec<ChatMessage>>,
+    pub conversations: Mutex<Vec<Conversation>>,
     dir: PathBuf,
 }
 
 impl AppState {
     pub fn load(dir: PathBuf) -> Self {
-        let settings = fs::read_to_string(dir.join("settings.json"))
+        let settings: Settings = fs::read_to_string(dir.join("settings.json"))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-        let history = fs::read_to_string(dir.join("history.json"))
+
+        let mut conversations: Vec<Conversation> = fs::read_to_string(dir.join("conversations.json"))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+
+        // Migreer oude history.json naar een eerste gesprek
+        if conversations.is_empty() {
+            if let Ok(old) = fs::read_to_string(dir.join("history.json")) {
+                if let Ok(messages) = serde_json::from_str::<Vec<ChatMessage>>(&old) {
+                    if !messages.is_empty() {
+                        conversations.push(Conversation {
+                            id: "1".to_string(),
+                            name: "Gesprek 1".to_string(),
+                            created_at: now_secs(),
+                            messages,
+                        });
+                    }
+                }
+            }
+        }
+        if conversations.is_empty() {
+            conversations.push(Conversation {
+                id: "1".to_string(),
+                name: "Nieuw gesprek".to_string(),
+                created_at: now_secs(),
+                messages: vec![],
+            });
+        }
+
         AppState {
             settings: Mutex::new(settings),
-            history: Mutex::new(history),
+            conversations: Mutex::new(conversations),
             dir,
         }
     }
@@ -53,8 +100,15 @@ impl AppState {
         fs::write(self.dir.join("settings.json"), json).map_err(|e| e.to_string())
     }
 
-    pub fn save_history(&self, history: &[ChatMessage]) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(history).map_err(|e| e.to_string())?;
-        fs::write(self.dir.join("history.json"), json).map_err(|e| e.to_string())
+    pub fn save_conversations(&self, conversations: &[Conversation]) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(conversations).map_err(|e| e.to_string())?;
+        fs::write(self.dir.join("conversations.json"), json).map_err(|e| e.to_string())
     }
+}
+
+pub fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }

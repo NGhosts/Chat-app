@@ -99,3 +99,29 @@ pub fn set_wallpaper(path: &str) -> Result<(), String> {
 pub fn set_wallpaper(_path: &str) -> Result<(), String> {
     Err("Achtergrond wijzigen wordt alleen op Windows ondersteund".into())
 }
+
+#[cfg(target_os = "windows")]
+pub fn set_wallpaper_locked(locked: bool) -> Result<(), String> {
+    let value = if locked { "1" } else { "0" };
+    let status = std::process::Command::new("reg")
+        .args([
+            "add",
+            "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\ActiveDesktop",
+            "/v", "NoChangingWallPaper",
+            "/t", "REG_DWORD",
+            "/d", value,
+            "/f",
+        ])
+        .status()
+        .map_err(|e| format!("reg starten mislukt: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("Vergrendeling wijzigen mislukt".into())
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_wallpaper_locked(_locked: bool) -> Result<(), String> {
+    Err("Vergrendeling wordt alleen op Windows ondersteund".into())
+}

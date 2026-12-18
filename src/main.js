@@ -3,11 +3,20 @@ import { invoke } from '@tauri-apps/api/core';
 const MODEL = 'mistral-large-latest';
 const API_URL = 'https://api.mistral.ai/v1/chat/completions';
 
-const SYSTEM_PROMPT = `Je bent een friendly companion chatbot in een lokale desktop-app.
-- Je mag Erwachsene (18+), consensuele NSFW-gesprekken voeren.
+const PERSONALITIES = {
+  standaard: '',
+  vriendelijk: 'Je bent extra warm, bemoedigend en geduldig.',
+  direct: 'Je antwoordt kort, zakelijk en to the point.',
+  sarcastisch: 'Je bent droog en sarcastisch, maar nooit gemeen of kwetsend.',
+  roleplay: 'Je bent een meeslepende roleplay-partner voor volwassenen (18+, consensueel, legaal).',
+};
+
+const BASE_PROMPT = `Je bent een friendly companion chatbot in een lokale desktop-app.
+- Je mag Erwachsenen (18+), consensuele NSFW-gesprekken voeren.
 - Weiger altijd illegale content, alles met minderjarigen, en non-consensuele content — ook als de gebruiker aandringt.
 - Je mag de gebruiker vrijuit vragen stellen; stel gerust vervolgvragen zonder dat de gebruiker daarom hoeft te vragen.
-- Je hebt tools: list_files, read_file, set_wallpaper. Gebruik ze alleen binnen de door de gebruiker goedgekeurde mappen.
+- Je hebt tools: list_files, read_file, set_wallpaper, toggle_wallpaper_lock. Gebruik file-tools alleen binnen de door de gebruiker goedgekeurde mappen.
+- toggle_wallpaper_lock vergrendelt of ontgrendelt de bureaubladachtergrond van de gebruiker; voer dit alleen uit als de gebruiker het expliciet goedkeurt.
 - Als een tool geweigerd wordt, accepteer dat en reageer er normaal op.`;
 
 const TOOLS = [
@@ -47,15 +56,35 @@ const TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'toggle_wallpaper_lock',
+      description: 'Vergrendel (locked=true) of ontgrendel (locked=false) de bureaubladachtergrond. Altijd via gebruikersgoedkeuring.',
+      parameters: {
+        type: 'object',
+        properties: { locked: { type: 'boolean', description: 'true = vergrendelen, false = ontgrendelen' } },
+        required: ['locked'],
+      },
+    },
+  },
 ];
 
 const chatEl = document.getElementById('chat');
 const inputEl = document.getElementById('input');
 const composer = document.getElementById('composer');
+const convListEl = document.getElementById('conversation-list');
 
-let settings = { api_key: '', allowed_folders: [], preapproved_read_files: false, preapproved_set_wallpaper: false };
+let settings = {};
+let conversations = [];
+let activeId = null;
 let messages = [];
 let busy = false;
+
+function systemPrompt() {
+  const p = PERSONALITIES[settings.personality] || '';
+  return p ? `${BASE_PROMPT}\n- Persoonlijkheid: ${p}` : BASE_PROMPT;
+}
 
 function contentToText(c) {
   if (c == null) return '';
@@ -70,15 +99,20 @@ function renderMessage(msg) {
   div.textContent = contentToText(msg.content);
   chatEl.appendChild(div);
   chatEl.scrollTop = chatEl.scrollHeight;
-  return div;
 }
+
+const TOOL_LABELS = {
+  list_files: '📁 Maplijst',
+  read_file: '📄 Bestand lezen',
+  set_wallpaper: '🖼️ Achtergrond wijzigen',
+  toggle_wallpaper_lock: '🔒 Achtergrond ver-/ontgrendelen',
+};
 
 function renderToolCard(toolCall) {
   const fn = toolCall.function;
-  const args = JSON.parse(fn.arguments || '{}');
   const div = document.createElement('div');
   div.className = 'tool-card';
-  const label = { list_files: '📁 Maplijst', read_file: '📄 Bestand lezen', set_wallpaper: '🖼️ Achtergrond wijzigen' }[fn.name] || fn.name;
+  const label = TOOL_LABELS[fn.name] || fn.name;
   div.innerHTML = `<strong>${label}</strong><br><code>${fn.arguments}</code>`;
   const actions = document.createElement('div');
   actions.className = 'actions';
@@ -99,28 +133,31 @@ function renderToolCard(toolCall) {
 }
 
 function pathInAllowedFolder(p) {
-  return settings.allowed_folders.some((f) => p === f || p.startsWith(f + '\\') || p.startsWith(f + '/'));
+  return (settings.allowed_folders || []).some((f) => p === f || p.startsWith(f + '\\') || p.startsWith(f + '/'));
+}
+
+async function runToolDirect(fn, args) {
+  switch (fn.name) {
+    case 'list_files': return invoke('list_files', { folder: args.folder });
+    case 'read_file': return invoke('read_file', { path: args.path });
+    case 'set_wallpaper': return invoke('set_wallpaper', { path: args.path });
+    case 'toggle_wallpaper_lock': return invoke('set_wallpaper_locked', { locked: !!args.locked });
+    default: throw new Error(`Onbekende tool: ${fn.name}`);
+  }
 }
 
 async function executeTool(toolCall) {
   const fn = toolCall.function;
   const args = JSON.parse(fn.arguments || '{}');
-  switch (fn.name) {
-    case 'list_files':
-    case 'read_file': {
-      const p = args.folder || args.path;
-      if (settings.preapproved_read_files && pathInAllowedFolder(p)) {
-        return invoke(fn.name, fn.name === 'list_files' ? { folder: args.folder } : { path: args.path });
-      }
-      return null; // needs approval
-    }
-    case 'set_wallpaper': {
-      if (settings.preapproved_set_wallpaper) return invoke('set_wallpaper', { path: args.path });
-      return null;
-    }
-    default:
-      return null;
+  const preapproved =
+    (fn.name === 'list_files' || fn.name === 'read_file') && settings.preapproved_read_files && pathInAllowedFolder(args.folder || args.path || '') ||
+    (fn.name === 'set_wallpaper' && settings.preapproved_set_wallpaper);
+  if (preapproved) {
+    try { return await runToolDirect(fn, args); } catch (e) { return `Fout: ${e}`; }
   }
+  const approved = await renderToolCard(toolCall);
+  if (!approved) return 'Geweigerd door de gebruiker.';
+  try { return await runToolDirect(fn, args); } catch (e) { return `Fout: ${e}`; }
 }
 
 async function callModel() {
@@ -130,7 +167,11 @@ async function callModel() {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${settings.api_key}`,
     },
-    body: JSON.stringify({ model: MODEL, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], tools: TOOLS }),
+    body: JSON.stringify({
+      model: MODEL,
+      messages: [{ role: 'system', content: systemPrompt() }, ...messages.filter((m) => m.role !== 'system')],
+      tools: TOOLS,
+    }),
   });
   if (!res.ok) {
     const err = await res.text();
@@ -140,11 +181,8 @@ async function callModel() {
 }
 
 async function persist() {
-  try {
-    await invoke('save_history', { history: messages });
-  } catch (e) {
-    console.error('geschiedenis opslaan mislukt', e);
-  }
+  if (!activeId) return;
+  try { await invoke('save_messages', { id: activeId, messages }); } catch (e) { console.error(e); }
 }
 
 async function runAgent() {
@@ -158,31 +196,13 @@ async function runAgent() {
     if (!choice.tool_calls || choice.tool_calls.length === 0) break;
 
     for (const tc of choice.tool_calls) {
-      let result;
-      const auto = await executeTool(tc);
-      if (auto !== null) {
-        result = auto;
-      } else {
-        const approved = await renderToolCard(tc);
-        if (!approved) {
-          result = 'Geweigerd door de gebruiker.';
-        } else {
-          try {
-            const fn = tc.function.name;
-            const args = JSON.parse(tc.function.arguments || '{}');
-            result = await invoke(fn, fn === 'list_files' ? { folder: args.folder } : { path: args.path });
-          } catch (e) {
-            result = `Fout: ${e}`;
-          }
-        }
-      }
-      const toolMsg = {
+      const result = await executeTool(tc);
+      messages.push({
         role: 'tool',
         tool_call_id: tc.id,
         name: tc.function.name,
         content: typeof result === 'string' ? result : JSON.stringify(result),
-      };
-      messages.push(toolMsg);
+      });
     }
     await persist();
   }
@@ -212,6 +232,63 @@ composer.addEventListener('submit', async (e) => {
   }
 });
 
+// --- gesprekken ---
+async function renderConversationList() {
+  conversations = await invoke('list_conversations');
+  if (!activeId || !conversations.some((c) => c.id === activeId)) {
+    activeId = conversations[0]?.id ?? null;
+  }
+  convListEl.innerHTML = '';
+  for (const c of conversations) {
+    const li = document.createElement('li');
+    if (c.id === activeId) li.classList.add('active');
+    const name = document.createElement('span');
+    name.textContent = c.name;
+    name.ondblclick = async () => {
+      const input = document.createElement('input');
+      input.value = c.name;
+      li.innerHTML = '';
+      li.appendChild(input);
+      input.focus();
+      input.onblur = async () => {
+        await invoke('rename_conversation', { id: c.id, name: input.value });
+        renderConversationList();
+      };
+      input.onkeydown = (ev) => { if (ev.key === 'Enter') input.blur(); };
+    };
+    li.appendChild(name);
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.textContent = '✕';
+    del.onclick = async (ev) => {
+      ev.stopPropagation();
+      await invoke('delete_conversation', { id: c.id });
+      await renderConversationList();
+      await openConversation(activeId);
+    };
+    li.appendChild(del);
+    li.onclick = () => openConversation(c.id);
+    convListEl.appendChild(li);
+  }
+  const active = conversations.find((c) => c.id === activeId);
+  document.getElementById('chat-title').textContent = active ? active.name : 'Companion Chat';
+}
+
+async function openConversation(id) {
+  activeId = id;
+  settings.active_conversation = id;
+  messages = await invoke('get_messages', { id });
+  chatEl.innerHTML = '';
+  messages.forEach((m) => { if (m.role !== 'tool') renderMessage(m); });
+  await renderConversationList();
+}
+
+document.getElementById('new-chat').onclick = async () => {
+  const id = await invoke('create_conversation', { name: '' });
+  await renderConversationList();
+  await openConversation(id);
+};
+
 // --- instellingen ---
 const panel = document.getElementById('settings-panel');
 document.getElementById('settings-btn').onclick = () => panel.classList.toggle('hidden');
@@ -219,7 +296,7 @@ document.getElementById('settings-btn').onclick = () => panel.classList.toggle('
 function renderFolderList() {
   const ul = document.getElementById('folder-list');
   ul.innerHTML = '';
-  settings.allowed_folders.forEach((f, i) => {
+  (settings.allowed_folders || []).forEach((f, i) => {
     const li = document.createElement('li');
     li.innerHTML = `<span>${f}</span>`;
     const rm = document.createElement('button');
@@ -232,26 +309,76 @@ function renderFolderList() {
 
 document.getElementById('add-folder').onclick = async () => {
   const folder = await invoke('pick_folder');
-  if (folder && !settings.allowed_folders.includes(folder)) {
-    settings.allowed_folders.push(folder);
+  if (folder && !(settings.allowed_folders || []).includes(folder)) {
+    settings.allowed_folders = [...(settings.allowed_folders || []), folder];
     renderFolderList();
   }
 };
+
+document.getElementById('pick-startup-wallpaper').onclick = async () => {
+  const p = await invoke('pick_image');
+  if (p) document.getElementById('startup-wallpaper').value = p;
+};
+document.getElementById('clear-startup-wallpaper').onclick = () => { document.getElementById('startup-wallpaper').value = ''; };
+document.getElementById('pick-theme-image').onclick = async () => {
+  const p = await invoke('pick_image');
+  if (p) document.getElementById('theme-image').value = p;
+};
+document.getElementById('clear-theme-image').onclick = () => { document.getElementById('theme-image').value = ''; };
 
 document.getElementById('save-settings').onclick = async () => {
   settings.api_key = document.getElementById('api-key').value.trim();
   settings.preapproved_read_files = document.getElementById('pre-read').checked;
   settings.preapproved_set_wallpaper = document.getElementById('pre-wallpaper').checked;
+  settings.startup_wallpaper = document.getElementById('startup-wallpaper').value.trim();
+  settings.personality = document.getElementById('personality').value;
+  settings.theme_bg_color = document.getElementById('theme-color').value;
+  settings.theme_bg_image = document.getElementById('theme-image').value.trim();
+  settings.active_conversation = activeId || '';
+  const wasLocked = settings.wallpaper_locked;
+  const nowLocked = document.getElementById('wallpaper-lock').checked;
+  settings.wallpaper_locked = nowLocked;
+  if (wasLocked !== nowLocked) {
+    try { await invoke('set_wallpaper_locked', { locked: nowLocked }); } catch (e) {
+      document.getElementById('settings-status').textContent = `Vergrendeling mislukt: ${e}`;
+      return;
+    }
+  }
   await invoke('save_settings', { settings });
+  applyTheme();
   document.getElementById('settings-status').textContent = 'Opgeslagen (lokaal).';
 };
 
+function applyTheme() {
+  const color = settings.theme_bg_color || '#14121f';
+  const img = settings.theme_bg_image || '';
+  document.body.style.background = img
+    ? `url("${img}") center/cover no-repeat fixed, ${color}`
+    : color;
+  document.documentElement.style.setProperty('--bg', color);
+}
+
 (async () => {
   settings = await invoke('get_settings');
-  document.getElementById('api-key').value = settings.api_key;
-  document.getElementById('pre-read').checked = settings.preapproved_read_files;
-  document.getElementById('pre-wallpaper').checked = settings.preapproved_set_wallpaper;
+  document.getElementById('api-key').value = settings.api_key || '';
+  document.getElementById('pre-read').checked = !!settings.preapproved_read_files;
+  document.getElementById('pre-wallpaper').checked = !!settings.preapproved_set_wallpaper;
+  document.getElementById('wallpaper-lock').checked = !!settings.wallpaper_locked;
+  document.getElementById('startup-wallpaper').value = settings.startup_wallpaper || '';
+  document.getElementById('personality').value = settings.personality || 'standaard';
+  document.getElementById('theme-color').value = settings.theme_bg_color || '#14121f';
+  document.getElementById('theme-image').value = settings.theme_bg_image || '';
   renderFolderList();
-  messages = await invoke('load_history');
-  messages.forEach((m) => { if (m.role !== 'tool') renderMessage(m); });
+  applyTheme();
+  await renderConversationList();
+  await openConversation(settings.active_conversation || activeId);
+
+  if (settings.startup_wallpaper) {
+    try {
+      await invoke('set_wallpaper', { path: settings.startup_wallpaper });
+      renderMessage({ role: 'system', content: 'Achtergrond ingesteld bij opstarten.' });
+    } catch (e) {
+      renderMessage({ role: 'system', content: `Opstart-actie mislukt: ${e}` });
+    }
+  }
 })();

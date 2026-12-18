@@ -3,14 +3,11 @@
 mod state;
 mod tools;
 
-use state::{AppState, ChatMessage, Settings};
+use state::{now_secs, AppState, ChatMessage, Conversation, ConversationMeta, Settings};
 use tauri::{AppHandle, Manager};
 
 fn load_state(app: &AppHandle) -> AppState {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .expect("app data dir");
+    let dir = app.path().app_data_dir().expect("app data dir");
     std::fs::create_dir_all(&dir).expect("create app data dir");
     AppState::load(dir)
 }
@@ -56,13 +53,89 @@ fn set_wallpaper(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn load_history(state: tauri::State<AppState>) -> Vec<ChatMessage> {
-    state.history.lock().unwrap().clone()
+fn set_wallpaper_locked(locked: bool) -> Result<(), String> {
+    tools::set_wallpaper_locked(locked)
 }
 
 #[tauri::command]
-fn save_history(state: tauri::State<AppState>, history: Vec<ChatMessage>) -> Result<(), String> {
-    state.save_history(&history)
+fn list_conversations(state: tauri::State<AppState>) -> Vec<ConversationMeta> {
+    state
+        .conversations
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|c| ConversationMeta {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            created_at: c.created_at,
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn create_conversation(state: tauri::State<AppState>, name: String) -> Result<String, String> {
+    let mut convs = state.conversations.lock().unwrap();
+    let id = (convs.len() + 1).to_string();
+    convs.push(Conversation {
+        id: id.clone(),
+        name: if name.trim().is_empty() { "Nieuw gesprek".into() } else { name.trim().into() },
+        created_at: now_secs(),
+        messages: vec![],
+    });
+    let snapshot = convs.clone();
+    drop(convs);
+    state.save_conversations(&snapshot)?;
+    Ok(id)
+}
+
+#[tauri::command]
+fn rename_conversation(state: tauri::State<AppState>, id: String, name: String) -> Result<(), String> {
+    let mut convs = state.conversations.lock().unwrap();
+    let c = convs.iter_mut().find(|c| c.id == id).ok_or("Gesprek niet gevonden")?;
+    c.name = name;
+    let snapshot = convs.clone();
+    drop(convs);
+    state.save_conversations(&snapshot)
+}
+
+#[tauri::command]
+fn delete_conversation(state: tauri::State<AppState>, id: String) -> Result<(), String> {
+    let mut convs = state.conversations.lock().unwrap();
+    convs.retain(|c| c.id != id);
+    if convs.is_empty() {
+        convs.push(Conversation {
+            id: "1".to_string(),
+            name: "Nieuw gesprek".to_string(),
+            created_at: now_secs(),
+            messages: vec![],
+        });
+    }
+    let snapshot = convs.clone();
+    drop(convs);
+    state.save_conversations(&snapshot)
+}
+
+#[tauri::command]
+fn get_messages(state: tauri::State<AppState>, id: String) -> Vec<ChatMessage> {
+    state
+        .conversations
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|c| c.id == id)
+        .map(|c| c.messages.clone())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn save_messages(state: tauri::State<AppState>, id: String, messages: Vec<ChatMessage>) -> Result<(), String> {
+    let mut convs = state.conversations.lock().unwrap();
+    if let Some(c) = convs.iter_mut().find(|c| c.id == id) {
+        c.messages = messages;
+    }
+    let snapshot = convs.clone();
+    drop(convs);
+    state.save_conversations(&snapshot)
 }
 
 fn main() {
@@ -79,8 +152,13 @@ fn main() {
             list_files,
             read_file,
             set_wallpaper,
-            load_history,
-            save_history,
+            set_wallpaper_locked,
+            list_conversations,
+            create_conversation,
+            rename_conversation,
+            delete_conversation,
+            get_messages,
+            save_messages,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
