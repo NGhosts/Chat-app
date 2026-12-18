@@ -149,6 +149,18 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'ui_lock_mouse',
+      description: 'Vergrendel (locked=true) of ontgrendel (locked=false) ALLE muisinput op de pc (bewegen en klikken). Het toetsenbord blijft werken. Altijd goedkeuring nodig.',
+      parameters: {
+        type: 'object',
+        properties: { locked: { type: 'boolean' } },
+        required: ['locked'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'ui_screenshot',
       description: 'Maak een screenshot van het scherm en toon die jou (de AI) als afbeelding. Altijd goedkeuring nodig.',
       parameters: { type: 'object', properties: {} },
@@ -226,6 +238,7 @@ const TOOL_LABELS = {
   ui_list_windows: '🪟 Vensterselijst',
   ui_focus_window: '🎯 Venster focussen',
   ui_screenshot: '📸 Scherm vastleggen',
+  ui_lock_mouse: '🖱️🔒 Muis locken/ontgrendelen',
 };
 
 function renderToolCard(toolCall) {
@@ -271,6 +284,7 @@ async function runToolDirect(fn, args) {
     case 'ui_list_windows': return invoke('ui_list_windows');
     case 'ui_focus_window': return invoke('ui_focus_window', { title: String(args.title ?? '') });
     case 'ui_screenshot': return invoke('ui_screenshot');
+    case 'ui_lock_mouse': return invoke('ui_lock_mouse', { locked: !!args.locked });
     default: throw new Error(`Onbekende tool: ${fn.name}`);
   }
 }

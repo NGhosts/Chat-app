@@ -1,5 +1,30 @@
 #[cfg(target_os = "windows")]
 mod imp {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static MOUSE_LOCKED: AtomicBool = AtomicBool::new(false);
+
+    pub fn set_mouse_locked(locked: bool) -> Result<(), String> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            CallNextHookEx, GetMessageW, SetWindowsHookExW, MSG, MSLLHOOKSTRUCT, WH_MOUSE_LL,
+        };
+        MOUSE_LOCKED.store(locked, Ordering::SeqCst);
+        if locked {
+            std::thread::spawn(|| unsafe {
+                unsafe extern "system" fn mouse_proc(code: i32, _wparam: usize, _lparam: isize) -> isize {
+                    if code >= 0 && MOUSE_LOCKED.load(Ordering::SeqCst) {
+                        return 1; // slik het muis-event in
+                    }
+                    CallNextHookEx(0, code, _wparam, _lparam)
+                }
+                SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), 0, 0);
+                let mut msg: MSG = std::mem::zeroed();
+                while GetMessageW(&mut msg, 0, 0, 0) > 0 {}
+            });
+        }
+        Ok(())
+    }
+
     use enigo::{Direction, Enigo, Key, Keyboard, Mouse, Settings};
 
     pub fn move_mouse(x: i32, y: i32) -> Result<(), String> {
@@ -133,3 +158,5 @@ pub fn list_windows() -> Result<Vec<(String, isize)>, String> { Err("alleen Wind
 pub fn focus_window(_query: &str) -> Result<String, String> { Err("alleen Windows".into()) }
 #[cfg(not(target_os = "windows"))]
 pub fn screenshot_data_url() -> Result<String, String> { Err("alleen Windows".into()) }
+#[cfg(not(target_os = "windows"))]
+pub fn set_mouse_locked(_locked: bool) -> Result<(), String> { Err("alleen Windows".into()) }

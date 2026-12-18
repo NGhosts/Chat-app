@@ -117,6 +117,11 @@ fn ui_screenshot() -> Result<String, String> {
 }
 
 #[tauri::command]
+fn ui_lock_mouse(locked: bool) -> Result<(), String> {
+    input::set_mouse_locked(locked)
+}
+
+#[tauri::command]
 fn list_conversations(state: tauri::State<AppState>) -> Vec<ConversationMeta> {
     state
         .conversations
@@ -223,6 +228,7 @@ fn main() {
             ui_list_windows,
             ui_focus_window,
             ui_screenshot,
+            ui_lock_mouse,
             list_conversations,
             create_conversation,
             rename_conversation,

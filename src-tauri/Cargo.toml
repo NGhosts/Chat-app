@@ -17,5 +17,6 @@ enigo = "0.2"
 screenshots = "0.8"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
+
 [profile.release]
 opt-level = 2
