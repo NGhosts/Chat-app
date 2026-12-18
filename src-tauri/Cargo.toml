@@ -1,6 +1,6 @@
 [package]
 name = "companion-chat"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lokale chatbot-desktopapp met scoped PC-toegang"
 edition = "2021"
 
