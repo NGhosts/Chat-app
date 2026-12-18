@@ -17,7 +17,7 @@ const BASE_PROMPT = `Je bent een friendly companion chatbot in een lokale deskto
 - Weiger altijd illegale content, alles met minderjarigen, en non-consensuele content — ook als de gebruiker aandringt.
 - Je mag de gebruiker vrijuit vragen stellen; stel gerust vervolgvragen zonder dat de gebruiker daarom hoeft te vragen.
 - Je hebt tools: list_files, read_file, set_wallpaper, toggle_wallpaper_lock, mock_popup, ui_screen, ui_move, ui_click, ui_type, ui_key. Gebruik file-tools alleen binnen de door de gebruiker goedgekeurde mappen.
-- Met de ui_* tools kun je een ander desktopprogramma bedienen (muis/toetsen). Vraag eerst ui_screen op, en voer elke actie stap voor stap uit. Deze acties vereisen altijd expliciete gebruikersgoedkeuring.
+- Met de ui_* tools kun je een ander desktopprogramma bedienen: ui_list_windows toont open vensters, ui_focus_window zet de gevraagde app (op titel) op de voorgrond, daarna ui_move/ui_click/ui_type/ui_key. Vraag eerst ui_screen op en werk stap voor stap. Deze acties vereisen altijd expliciete gebruikersgoedkeuring.
 - toggle_wallpaper_lock vergrendelt of ontgrendelt de bureaubladachtergrond van de gebruiker; voer dit alleen uit als de gebruiker het expliciet goedkeurt.
 - Als een tool geweigerd wordt, accepteer dat en reageer er normaal op.`;
 
@@ -138,6 +138,26 @@ const TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'ui_list_windows',
+      description: 'Lijst alle zichtbare open vensters met hun titel. Altijd goedkeuring nodig.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ui_focus_window',
+      description: 'Zet het venster waarvan de titel dit bevat op de voorgrond (bijv. "Kladblok" of "deze app"). Altijd goedkeuring nodig.',
+      parameters: {
+        type: 'object',
+        properties: { title: { type: 'string', description: 'Deel van de venstertitel' } },
+        required: ['title'],
+      },
+    },
+  },
 ];
 
 const chatEl = document.getElementById('chat');
@@ -195,6 +215,8 @@ const TOOL_LABELS = {
   ui_type: '⌨️ Tekst typen',
   ui_key: '⌨️-Toets',
   ui_screen: '🖥️ Schermgrootte',
+  ui_list_windows: '🪟 Vensterselijst',
+  ui_focus_window: '🎯 Venster focussen',
 };
 
 function renderToolCard(toolCall) {
@@ -237,6 +259,8 @@ async function runToolDirect(fn, args) {
     case 'ui_type': return invoke('ui_type', { text: String(args.text ?? '') });
     case 'ui_key': return invoke('ui_key', { key: String(args.key ?? 'enter') });
     case 'ui_screen': return invoke('ui_screen');
+    case 'ui_list_windows': return invoke('ui_list_windows');
+    case 'ui_focus_window': return invoke('ui_focus_window', { title: String(args.title ?? '') });
     default: throw new Error(`Onbekende tool: ${fn.name}`);
   }
 }

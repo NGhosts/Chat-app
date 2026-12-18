@@ -44,6 +44,53 @@ mod imp {
         let enigo = Enigo::new(&Settings::default()).map_err(|e| e.to_string())?;
         enigo.main_display().map_err(|e| e.to_string())
     }
+
+    pub fn list_windows() -> Result<Vec<(String, isize)>, String> {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            EnumWindows, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible,
+        };
+        unsafe {
+            let mut titles: Vec<(String, isize)> = Vec::new();
+            let ptr = &mut titles as *mut Vec<(String, isize)> as isize;
+            extern "system" fn cb(hwnd: HWND, lparam: isize) -> i32 {
+                let titles = &mut *(lparam as *mut Vec<(String, isize)>);
+                if IsWindowVisible(hwnd) != 0 {
+                    let len = GetWindowTextLengthW(hwnd) as usize;
+                    if len > 0 {
+                        let mut buf = vec![0u16; len + 1];
+                        GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+                        let title = String::from_utf16_lossy(&buf[..len]);
+                        if !title.trim().is_empty() {
+                            titles.push((title, hwnd as isize));
+                        }
+                    }
+                }
+                1
+            }
+            EnumWindows(Some(cb), ptr);
+            Ok(titles)
+        }
+    }
+
+    pub fn focus_window(query: &str) -> Result<String, String> {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetForegroundWindow, ShowWindow, SW_RESTORE,
+        };
+        let q = query.to_lowercase();
+        let wins = list_windows()?;
+        let found = wins
+            .iter()
+            .find(|(t, _)| t.to_lowercase().contains(&q))
+            .ok_or_else(|| format!("Geen venster gevonden met '{query}'"))?;
+        unsafe {
+            let hwnd = found.1 as HWND;
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+        }
+        Ok(found.0.clone())
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -59,3 +106,7 @@ pub fn type_text(_text: &str) -> Result<(), String> { Err("alleen Windows".into(
 pub fn press_key(_key: &str) -> Result<(), String> { Err("alleen Windows".into()) }
 #[cfg(not(target_os = "windows"))]
 pub fn screen_size() -> Result<(i32, i32), String> { Err("alleen Windows".into()) }
+#[cfg(not(target_os = "windows"))]
+pub fn list_windows() -> Result<Vec<(String, isize)>, String> { Err("alleen Windows".into()) }
+#[cfg(not(target_os = "windows"))]
+pub fn focus_window(_query: &str) -> Result<String, String> { Err("alleen Windows".into()) }

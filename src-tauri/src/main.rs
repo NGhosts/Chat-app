@@ -102,6 +102,16 @@ fn ui_screen() -> Result<(i32, i32), String> {
 }
 
 #[tauri::command]
+fn ui_list_windows() -> Result<Vec<(String, isize)>, String> {
+    input::list_windows()
+}
+
+#[tauri::command]
+fn ui_focus_window(title: String) -> Result<String, String> {
+    input::focus_window(&title)
+}
+
+#[tauri::command]
 fn list_conversations(state: tauri::State<AppState>) -> Vec<ConversationMeta> {
     state
         .conversations
@@ -205,6 +215,8 @@ fn main() {
             ui_type,
             ui_key,
             ui_screen,
+            ui_list_windows,
+            ui_focus_window,
             list_conversations,
             create_conversation,
             rename_conversation,
