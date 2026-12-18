@@ -53,7 +53,7 @@ mod imp {
         unsafe {
             let mut titles: Vec<(String, isize)> = Vec::new();
             let ptr = &mut titles as *mut Vec<(String, isize)> as isize;
-            extern "system" fn cb(hwnd: HWND, lparam: isize) -> i32 {
+            unsafe extern "system" fn cb(hwnd: HWND, lparam: isize) -> i32 {
                 let titles = &mut *(lparam as *mut Vec<(String, isize)>);
                 if IsWindowVisible(hwnd) != 0 {
                     let len = GetWindowTextLengthW(hwnd) as usize;
