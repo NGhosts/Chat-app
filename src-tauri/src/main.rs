@@ -112,6 +112,11 @@ fn ui_focus_window(title: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn ui_screenshot() -> Result<String, String> {
+    input::screenshot_data_url()
+}
+
+#[tauri::command]
 fn list_conversations(state: tauri::State<AppState>) -> Vec<ConversationMeta> {
     state
         .conversations
@@ -217,6 +222,7 @@ fn main() {
             ui_screen,
             ui_list_windows,
             ui_focus_window,
+            ui_screenshot,
             list_conversations,
             create_conversation,
             rename_conversation,

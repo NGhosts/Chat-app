@@ -73,6 +73,29 @@ mod imp {
         }
     }
 
+    pub fn screenshot_data_url() -> Result<String, String> {
+        use base64::Engine;
+        let screens = screenshots::Screen::all().map_err(|e| e.to_string())?;
+        if screens.is_empty() {
+            return Err("Geen scherm gevonden".into());
+        }
+        let shot = screens[0].capture().map_err(|e| e.to_string())?;
+        let raw = shot.raw().clone();
+        let (w, h) = (shot.width() as u32, shot.height() as u32);
+        let img = image::RgbaImage::from_raw(w, h, raw).ok_or("decode mislukt")?;
+        let max_w = 1280u32;
+        let img = if w > max_w {
+            let new_h = (h as u64 * max_w as u64 / w as u64) as u32;
+            image::imageops::resize(&img, max_w, new_h, image::imageops::FilterType::Triangle)
+        } else {
+            img
+        };
+        let mut buf: Vec<u8> = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&buf)))
+    }
+
     pub fn focus_window(query: &str) -> Result<String, String> {
         use windows_sys::Win32::Foundation::HWND;
         use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -110,3 +133,5 @@ pub fn screen_size() -> Result<(i32, i32), String> { Err("alleen Windows".into()
 pub fn list_windows() -> Result<Vec<(String, isize)>, String> { Err("alleen Windows".into()) }
 #[cfg(not(target_os = "windows"))]
 pub fn focus_window(_query: &str) -> Result<String, String> { Err("alleen Windows".into()) }
+#[cfg(not(target_os = "windows"))]
+pub fn screenshot_data_url() -> Result<String, String> { Err("alleen Windows".into()) }

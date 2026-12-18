@@ -149,6 +149,14 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'ui_screenshot',
+      description: 'Maak een screenshot van het scherm en toon die jou (de AI) als afbeelding. Altijd goedkeuring nodig.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'ui_focus_window',
       description: 'Zet het venster waarvan de titel dit bevat op de voorgrond (bijv. "Kladblok" of "deze app"). Altijd goedkeuring nodig.',
       parameters: {
@@ -217,6 +225,7 @@ const TOOL_LABELS = {
   ui_screen: '🖥️ Schermgrootte',
   ui_list_windows: '🪟 Vensterselijst',
   ui_focus_window: '🎯 Venster focussen',
+  ui_screenshot: '📸 Scherm vastleggen',
 };
 
 function renderToolCard(toolCall) {
@@ -261,6 +270,7 @@ async function runToolDirect(fn, args) {
     case 'ui_screen': return invoke('ui_screen');
     case 'ui_list_windows': return invoke('ui_list_windows');
     case 'ui_focus_window': return invoke('ui_focus_window', { title: String(args.title ?? '') });
+    case 'ui_screenshot': return invoke('ui_screenshot');
     default: throw new Error(`Onbekende tool: ${fn.name}`);
   }
 }
@@ -316,12 +326,11 @@ async function runAgent() {
 
     for (const tc of choice.tool_calls) {
       const result = await executeTool(tc);
-      messages.push({
-        role: 'tool',
-        tool_call_id: tc.id,
-        name: tc.function.name,
-        content: typeof result === 'string' ? result : JSON.stringify(result),
-      });
+      const content = typeof result === 'string' ? result : JSON.stringify(result);
+      messages.push({ role: 'tool', tool_call_id: tc.id, name: tc.function.name, content: tc.function.name === 'ui_screenshot' ? 'ok' : content });
+      if (tc.function.name === 'ui_screenshot' && typeof result === 'string' && result.startsWith('data:image')) {
+        messages.push({ role: 'user', content: [{ type: 'text', text: 'Hier is de screenshot van het scherm:' }, { type: 'image_url', image_url: { url: result } }] });
+      }
     }
     await persist();
   }
