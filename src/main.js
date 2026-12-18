@@ -241,12 +241,20 @@ const TOOL_LABELS = {
   ui_lock_mouse: '🖱️🔒 Muis locken/ontgrendelen',
 };
 
+const pendingApprovals = [];
+
+document.addEventListener('keydown', (e) => {
+  if (pendingApprovals.length === 0) return;
+  if (e.key === 'Enter') { e.preventDefault(); pendingApprovals[0].approve(); }
+  else if (e.key === 'Escape') { e.preventDefault(); pendingApprovals[0].deny(); }
+});
+
 function renderToolCard(toolCall) {
   const fn = toolCall.function;
   const div = document.createElement('div');
   div.className = 'tool-card';
   const label = TOOL_LABELS[fn.name] || fn.name;
-  div.innerHTML = `<strong>${label}</strong><br><code>${fn.arguments}</code>`;
+  div.innerHTML = `<strong>${label}</strong> <span style="color:var(--muted);font-size:0.75rem">(Enter = uitvoeren, Esc = weigeren)</span><br><code>${fn.arguments}</code>`;
   const actions = document.createElement('div');
   actions.className = 'actions';
   const approve = document.createElement('button');
@@ -260,8 +268,18 @@ function renderToolCard(toolCall) {
   chatEl.appendChild(div);
   chatEl.scrollTop = chatEl.scrollHeight;
   return new Promise((resolve) => {
-    approve.onclick = () => { div.remove(); resolve(true); };
-    deny.onclick = () => { div.remove(); resolve(false); };
+    const entry = {
+      approve: () => { cleanup(); resolve(true); },
+      deny: () => { cleanup(); resolve(false); },
+    };
+    function cleanup() {
+      div.remove();
+      const i = pendingApprovals.indexOf(entry);
+      if (i >= 0) pendingApprovals.splice(i, 1);
+    }
+    approve.onclick = entry.approve;
+    deny.onclick = entry.deny;
+    pendingApprovals.push(entry);
   });
 }
 
