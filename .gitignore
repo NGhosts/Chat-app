@@ -1,0 +1,7 @@
+target/
+node_modules/
+dist/
+*.exe
+*.dll
+src-tauri/target/
+.DS_Store
