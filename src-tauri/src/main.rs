@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod input;
 mod state;
 mod tools;
 
@@ -73,6 +74,31 @@ fn show_popup(text: String) -> Result<(), String> {
 #[tauri::command]
 fn read_image_data_url(path: String) -> Result<String, String> {
     tools::read_image_data_url(&path)
+}
+
+#[tauri::command]
+fn ui_move(x: i32, y: i32) -> Result<(), String> {
+    input::move_mouse(x, y)
+}
+
+#[tauri::command]
+fn ui_click(button: String) -> Result<(), String> {
+    input::click(&button)
+}
+
+#[tauri::command]
+fn ui_type(text: String) -> Result<(), String> {
+    input::type_text(&text)
+}
+
+#[tauri::command]
+fn ui_key(key: String) -> Result<(), String> {
+    input::press_key(&key)
+}
+
+#[tauri::command]
+fn ui_screen() -> Result<(i32, i32), String> {
+    input::screen_size()
 }
 
 #[tauri::command]
@@ -174,6 +200,11 @@ fn main() {
             set_wallpaper_locked,
             show_popup,
             read_image_data_url,
+            ui_move,
+            ui_click,
+            ui_type,
+            ui_key,
+            ui_screen,
             list_conversations,
             create_conversation,
             rename_conversation,

@@ -16,7 +16,8 @@ const BASE_PROMPT = `Je bent een friendly companion chatbot in een lokale deskto
 - Je mag Erwachsenen (18+), consensuele NSFW-gesprekken voeren.
 - Weiger altijd illegale content, alles met minderjarigen, en non-consensuele content — ook als de gebruiker aandringt.
 - Je mag de gebruiker vrijuit vragen stellen; stel gerust vervolgvragen zonder dat de gebruiker daarom hoeft te vragen.
-- Je hebt tools: list_files, read_file, set_wallpaper, toggle_wallpaper_lock. Gebruik file-tools alleen binnen de door de gebruiker goedgekeurde mappen.
+- Je hebt tools: list_files, read_file, set_wallpaper, toggle_wallpaper_lock, mock_popup, ui_screen, ui_move, ui_click, ui_type, ui_key. Gebruik file-tools alleen binnen de door de gebruiker goedgekeurde mappen.
+- Met de ui_* tools kun je een ander desktopprogramma bedienen (muis/toetsen). Vraag eerst ui_screen op, en voer elke actie stap voor stap uit. Deze acties vereisen altijd expliciete gebruikersgoedkeuring.
 - toggle_wallpaper_lock vergrendelt of ontgrendelt de bureaubladachtergrond van de gebruiker; voer dit alleen uit als de gebruiker het expliciet goedkeurt.
 - Als een tool geweigerd wordt, accepteer dat en reageer er normaal op.`;
 
@@ -81,6 +82,62 @@ const TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'ui_screen',
+      description: 'Geeft de schermresolutie (breedte, hoogte) in pixels. Altijd goedkeuring nodig.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ui_move',
+      description: 'Verplaats de muis naar schermpositie (x, y). Altijd goedkeuring nodig.',
+      parameters: {
+        type: 'object',
+        properties: { x: { type: 'integer' }, y: { type: 'integer' } },
+        required: ['x', 'y'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ui_click',
+      description: 'Klik met de muis (left/right/middle) op de huidige muispositie. Altijd goedkeuring nodig.',
+      parameters: {
+        type: 'object',
+        properties: { button: { type: 'string', enum: ['left', 'right', 'middle'] } },
+        required: ['button'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ui_type',
+      description: 'Typ tekst via het toetsenbord in het actieve venster. Altijd goedkeuring nodig.',
+      parameters: {
+        type: 'object',
+        properties: { text: { type: 'string' } },
+        required: ['text'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ui_key',
+      description: 'Druk op een toets (enter, esc, tab, backspace, delete, space, up, down, left, right of een letter). Altijd goedkeuring nodig.',
+      parameters: {
+        type: 'object',
+        properties: { key: { type: 'string' } },
+        required: ['key'],
+      },
+    },
+  },
 ];
 
 const chatEl = document.getElementById('chat');
@@ -133,6 +190,11 @@ const TOOL_LABELS = {
   set_wallpaper: '🖼️ Achtergrond wijzigen',
   toggle_wallpaper_lock: '🔒 Achtergrond ver-/ontgrendelen',
   mock_popup: '😜 Plagende pop-up',
+  ui_move: '🖱️ Muis verplaatsen',
+  ui_click: '🖱️ Klik',
+  ui_type: '⌨️ Tekst typen',
+  ui_key: '⌨️-Toets',
+  ui_screen: '🖥️ Schermgrootte',
 };
 
 function renderToolCard(toolCall) {
@@ -170,6 +232,11 @@ async function runToolDirect(fn, args) {
     case 'set_wallpaper': return invoke('set_wallpaper', { path: args.path });
     case 'toggle_wallpaper_lock': return invoke('set_wallpaper_locked', { locked: !!args.locked });
     case 'mock_popup': return invoke('show_popup', { text: String(args.text ?? '') });
+    case 'ui_move': return invoke('ui_move', { x: args.x | 0, y: args.y | 0 });
+    case 'ui_click': return invoke('ui_click', { button: String(args.button ?? 'left') });
+    case 'ui_type': return invoke('ui_type', { text: String(args.text ?? '') });
+    case 'ui_key': return invoke('ui_key', { key: String(args.key ?? 'enter') });
+    case 'ui_screen': return invoke('ui_screen');
     default: throw new Error(`Onbekende tool: ${fn.name}`);
   }
 }
@@ -327,10 +394,28 @@ getCurrentWebview().onDragDropEvent(async (event) => {
   }
 }).catch((e) => console.error('drag-drop listener:', e));
 
-// Fallback: voorkom dat de webview naar het bestand navigeert en toon de overlay
+// Fallback: voorkom dat de webview naar het bestand navigeert, toon overlay en lees bestanden via File API
 document.addEventListener('dragover', (e) => { e.preventDefault(); dropOverlay.classList.remove('hidden'); });
 document.addEventListener('dragleave', (e) => { if (e.relatedTarget === null) dropOverlay.classList.add('hidden'); });
-document.addEventListener('drop', (e) => { e.preventDefault(); dropOverlay.classList.add('hidden'); });
+document.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  dropOverlay.classList.add('hidden');
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  if (IMAGE_EXT.test(file.name)) {
+    const buf = await file.arrayBuffer();
+    const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+    pendingImage = `data:${file.type || 'image/png'};base64,${b64}`;
+    attachImg.src = pendingImage;
+    attachImg.style.display = '';
+    attachPreview.classList.remove('hidden');
+  } else if (VIDEO_EXT.test(file.name)) {
+    pendingVideo = file.name;
+    attachImg.style.display = 'none';
+    attachLabel.textContent = '🎬 ' + file.name;
+    attachPreview.classList.remove('hidden');
+  }
+});
 
 // --- gesprekken ---
 async function renderConversationList() {
