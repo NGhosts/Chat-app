@@ -140,9 +140,10 @@ body.light #input, body.light #conversation-list li input { border-color: #00000
   pointer-events: none;
 }
 #drop-overlay.hidden { display: none; }
-#attach-preview { position: relative; display: flex; align-items: center; }
+#attach-preview { display: flex; align-items: center; gap: 0.3rem; }
 #attach-preview.hidden { display: none; }
-#attach-preview img { max-height: 48px; border-radius: 6px; border: 1px solid var(--accent); }
+#attach-items { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+#attach-items img { max-height: 48px; border-radius: 6px; border: 1px solid var(--accent); }
 #attach-remove { position: absolute; top: -6px; right: -6px; padding: 0 0.3rem !important; border-radius: 50% !important; background: #ff7c7c !important; font-size: 0.7rem; }
 
 .msg img.chat-img { max-width: 260px; border-radius: 8px; display: block; margin-top: 0.3rem; }

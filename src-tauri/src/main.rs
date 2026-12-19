@@ -3,6 +3,7 @@
 mod input;
 mod state;
 mod tools;
+mod wallpaper;
 
 use state::{now_secs, AppState, ChatMessage, Conversation, ConversationMeta, Settings};
 use tauri::{AppHandle, Manager};
@@ -136,6 +137,64 @@ fn set_approval_armed(armed: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn show_image_popup(app: AppHandle, image: String) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = if let Some(b64) = image.strip_prefix("data:") {
+        let b64 = b64.split(',').nth(1).unwrap_or("");
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(b64)
+            .map_err(|e| e.to_string())?;
+        let p = dir.join("popup.png");
+        std::fs::write(&p, bytes).map_err(|e| e.to_string())?;
+        p.display().to_string()
+    } else {
+        image
+    };
+    let file_url = format!("file:///{}", path.replace('\\', "/"));
+    let url = format!(
+        "popup.html?src={}",
+        urlencoding_encode(&file_url)
+    );
+    tauri::WebviewWindowBuilder::new(&app, "imgpopup", tauri::WebviewUrl::App(url.into()))
+        .title("Foto")
+        .decorations(false)
+        .always_on_top(true)
+        .inner_size(520.0, 420.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn urlencoding_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~/?:=&".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+#[tauri::command]
+fn we_start() -> Result<(), String> {
+    wallpaper::we_start()
+}
+
+#[tauri::command]
+fn we_stop() -> Result<(), String> {
+    wallpaper::we_stop()
+}
+
+#[tauri::command]
+fn we_open(id: String) -> Result<(), String> {
+    wallpaper::we_open(&id)
+}
+
+#[tauri::command]
 fn list_conversations(state: tauri::State<AppState>) -> Vec<ConversationMeta> {
     state
         .conversations
@@ -246,6 +305,10 @@ fn main() {
             ui_screenshot,
             ui_lock_mouse,
             set_approval_armed,
+            show_image_popup,
+            we_start,
+            we_stop,
+            we_open,
             list_conversations,
             create_conversation,
             rename_conversation,

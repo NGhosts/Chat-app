@@ -17,7 +17,7 @@ const BASE_PROMPT = `Je bent een friendly companion chatbot in een lokale deskto
 - Je mag Erwachsenen (18+), consensuele NSFW-gesprekken voeren.
 - Weiger altijd illegale content, alles met minderjarigen, en non-consensuele content — ook als de gebruiker aandringt.
 - Je mag de gebruiker vrijuit vragen stellen; stel gerust vervolgvragen zonder dat de gebruiker daarom hoeft te vragen.
-- Je hebt tools: list_files, read_file, read_image, set_wallpaper, toggle_wallpaper_lock, mock_popup, ui_screen, ui_move, ui_click, ui_type, ui_key, ui_list_windows, ui_focus_window, ui_screenshot, ui_lock_mouse. Gebruik file-tools (list_files/read_file/read_image) alleen binnen de door de gebruiker goedgekeurde mappen; read_image toont jou de afbeelding zodat je deze kunt zien.
+- Je hebt tools: list_files, read_file, read_image, set_wallpaper, toggle_wallpaper_lock, mock_popup, ui_screen, ui_move, ui_click, ui_type, ui_key, ui_list_windows, ui_focus_window, ui_screenshot, ui_lock_mouse, show_image_popup, we_start, we_stop, we_open. Gebruik file-tools (list_files/read_file/read_image) alleen binnen de door de gebruiker goedgekeurde mappen; read_image toont jou de afbeelding zodat je deze kunt zien.
 - Met de ui_* tools kun je een ander desktopprogramma bedienen: ui_list_windows toont open vensters, ui_focus_window zet de gevraagde app (op titel) op de voorgrond, daarna ui_move/ui_click/ui_type/ui_key. Vraag eerst ui_screen op en werk stap voor stap. Deze acties vereisen altijd expliciete gebruikersgoedkeuring.
 - toggle_wallpaper_lock vergrendelt of ontgrendelt de bureaubladachtergrond van de gebruiker; voer dit alleen uit als de gebruiker het expliciet goedkeurt.
 - Als een tool geweigerd wordt, accepteer dat en reageer er normaal op.`;
@@ -174,6 +174,46 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'show_image_popup',
+      description: 'Toon een afbeelding als randloos pop-upvenster op het scherm; een linkermuisklik sluit het. Accepteert een bestandspad of data-URL. Altijd goedkeuring nodig.',
+      parameters: {
+        type: 'object',
+        properties: { image: { type: 'string', description: 'Pad of data-URL van de afbeelding' } },
+        required: ['image'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'we_start',
+      description: 'Start Wallpaper Engine. Altijd goedkeuring nodig.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'we_stop',
+      description: 'Stop Wallpaper Engine (proces beëindigen). Altijd goedkeuring nodig.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'we_open',
+      description: 'Open een specifieke Wallpaper Engine-wallpaper via numerieke workshop-ID. Altijd goedkeuring nodig.',
+      parameters: {
+        type: 'object',
+        properties: { id: { type: 'string', description: 'Workshop-ID (alleen cijfers)' } },
+        required: ['id'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'ui_screenshot',
       description: 'Maak een screenshot van het scherm en toon die jou (de AI) als afbeelding. Altijd goedkeuring nodig.',
       parameters: { type: 'object', properties: {} },
@@ -253,6 +293,10 @@ const TOOL_LABELS = {
   ui_focus_window: '🎯 Venster focussen',
   ui_screenshot: '📸 Scherm vastleggen',
   ui_lock_mouse: '🖱️🔒 Muis locken/ontgrendelen',
+  show_image_popup: '🪟 Foto als pop-up tonen',
+  we_start: '🎨 Wallpaper Engine starten',
+  we_stop: '🎨 Wallpaper Engine stoppen',
+  we_open: '🎨 WE-wallpaper openen (id)',
 };
 
 const pendingApprovals = [];
@@ -327,6 +371,10 @@ async function runToolDirect(fn, args) {
     case 'ui_focus_window': return invoke('ui_focus_window', { title: String(args.title ?? '') });
     case 'ui_screenshot': return invoke('ui_screenshot');
     case 'ui_lock_mouse': return invoke('ui_lock_mouse', { locked: !!args.locked });
+    case 'show_image_popup': return invoke('show_image_popup', { image: String(args.image ?? '') });
+    case 'we_start': return invoke('we_start');
+    case 'we_stop': return invoke('we_stop');
+    case 'we_open': return invoke('we_open', { id: String(args.id ?? '') });
     default: throw new Error(`Onbekende tool: ${fn.name}`);
   }
 }
@@ -415,8 +463,8 @@ composer.addEventListener('submit', async (e) => {
   inputEl.value = '';
   busy = true;
   let userMsg;
-  if (pendingImage) {
-    userMsg = { role: 'user', content: [{ type: 'text', text }, { type: 'image_url', image_url: { url: pendingImage } }] };
+  if (pendingImages.length > 0) {
+    userMsg = { role: 'user', content: [{ type: 'text', text }, ...pendingImages.map((url) => ({ type: 'image_url', image_url: { url } }))] };
   } else if (pendingVideo) {
     const name = pendingVideo.split(/[\\/]/).pop();
     userMsg = { role: 'user', content: `🎬 Video envoyer: ${name}\nBestandspad: ${pendingVideo}\n${text}` };
@@ -437,14 +485,13 @@ composer.addEventListener('submit', async (e) => {
   }
 });
 
-// --- media-upload (foto + video) ---
+// --- media-upload (meerdere foto's + video) ---
 const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|bmp)$/i;
 const VIDEO_EXT = /\.(mp4|mov|webm|mkv|avi)$/i;
-let pendingImage = null;
+let pendingImages = [];
 let pendingVideo = null;
 const attachPreview = document.getElementById('attach-preview');
-const attachImg = document.getElementById('attach-img');
-const attachLabel = document.getElementById('attach-label');
+const attachItems = document.getElementById('attach-items');
 const dropOverlay = document.getElementById('drop-overlay');
 
 document.getElementById('attach-btn').onclick = async () => {
@@ -453,27 +500,36 @@ document.getElementById('attach-btn').onclick = async () => {
 };
 document.getElementById('attach-remove').onclick = clearAttachment;
 function clearAttachment() {
-  pendingImage = null;
+  pendingImages = [];
   pendingVideo = null;
   attachPreview.classList.add('hidden');
-  attachImg.src = '';
-  attachImg.style.display = '';
-  attachLabel.textContent = '';
+  attachItems.innerHTML = '';
+}
+
+function renderAttachments() {
+  attachItems.innerHTML = '';
+  for (const url of pendingImages) {
+    const img = document.createElement('img');
+    img.src = url;
+    attachItems.appendChild(img);
+  }
+  if (pendingVideo) {
+    const span = document.createElement('span');
+    span.textContent = '🎬 ' + pendingVideo.split(/[\\/]/).pop();
+    span.style.fontSize = '0.8rem';
+    attachItems.appendChild(span);
+  }
+  attachPreview.classList.toggle('hidden', pendingImages.length === 0 && !pendingVideo);
 }
 
 async function attachPath(p) {
-  clearAttachment();
   try {
     if (IMAGE_EXT.test(p)) {
-      pendingImage = await invoke('read_image_data_url', { path: p });
-      attachImg.src = pendingImage;
-      attachImg.style.display = '';
-      attachPreview.classList.remove('hidden');
+      pendingImages.push(await invoke('read_image_data_url', { path: p }));
+      renderAttachments();
     } else if (VIDEO_EXT.test(p)) {
       pendingVideo = p;
-      attachImg.style.display = 'none';
-      attachLabel.textContent = '🎬 ' + p.split(/[\\/]/).pop();
-      attachPreview.classList.remove('hidden');
+      renderAttachments();
     }
   } catch (e) {
     renderMessage({ role: 'system', content: `Media laden mislukt: ${e}` });
@@ -507,16 +563,11 @@ window.addEventListener('drop', async (e) => {
     let binary = '';
     const bytes = new Uint8Array(buf);
     for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    pendingImage = `data:${file.type || 'image/png'};base64,${btoa(binary)}`;
-    attachImg.src = pendingImage;
-    attachImg.style.display = '';
-    attachLabel.textContent = '';
-    attachPreview.classList.remove('hidden');
+    pendingImages.push(`data:${file.type || 'image/png'};base64,${btoa(binary)}`);
+    renderAttachments();
   } else if (VIDEO_EXT.test(file.name)) {
     pendingVideo = file.name;
-    attachImg.style.display = 'none';
-    attachLabel.textContent = '🎬 ' + file.name;
-    attachPreview.classList.remove('hidden');
+    renderAttachments();
   }
 });
 
