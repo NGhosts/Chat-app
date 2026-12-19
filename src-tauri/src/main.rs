@@ -57,6 +57,15 @@ fn read_file(state: tauri::State<AppState>, path: String) -> Result<String, Stri
 }
 
 #[tauri::command]
+fn read_image(state: tauri::State<AppState>, path: String) -> Result<String, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    if !tools::is_within_allowed(&settings, &path)? {
+        return Err("Afbeelding valt buiten de goedgekeurde mappen".into());
+    }
+    tools::read_image_data_url(&path)
+}
+
+#[tauri::command]
 fn set_wallpaper(path: String) -> Result<(), String> {
     tools::set_wallpaper(&path)
 }
@@ -222,6 +231,7 @@ fn main() {
             pick_media,
             list_files,
             read_file,
+            read_image,
             set_wallpaper,
             set_wallpaper_locked,
             show_popup,

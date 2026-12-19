@@ -17,7 +17,7 @@ const BASE_PROMPT = `Je bent een friendly companion chatbot in een lokale deskto
 - Je mag Erwachsenen (18+), consensuele NSFW-gesprekken voeren.
 - Weiger altijd illegale content, alles met minderjarigen, en non-consensuele content — ook als de gebruiker aandringt.
 - Je mag de gebruiker vrijuit vragen stellen; stel gerust vervolgvragen zonder dat de gebruiker daarom hoeft te vragen.
-- Je hebt tools: list_files, read_file, set_wallpaper, toggle_wallpaper_lock, mock_popup, ui_screen, ui_move, ui_click, ui_type, ui_key. Gebruik file-tools alleen binnen de door de gebruiker goedgekeurde mappen.
+- Je hebt tools: list_files, read_file, read_image, set_wallpaper, toggle_wallpaper_lock, mock_popup, ui_screen, ui_move, ui_click, ui_type, ui_key, ui_list_windows, ui_focus_window, ui_screenshot, ui_lock_mouse. Gebruik file-tools (list_files/read_file/read_image) alleen binnen de door de gebruiker goedgekeurde mappen; read_image toont jou de afbeelding zodat je deze kunt zien.
 - Met de ui_* tools kun je een ander desktopprogramma bedienen: ui_list_windows toont open vensters, ui_focus_window zet de gevraagde app (op titel) op de voorgrond, daarna ui_move/ui_click/ui_type/ui_key. Vraag eerst ui_screen op en werk stap voor stap. Deze acties vereisen altijd expliciete gebruikersgoedkeuring.
 - toggle_wallpaper_lock vergrendelt of ontgrendelt de bureaubladachtergrond van de gebruiker; voer dit alleen uit als de gebruiker het expliciet goedkeurt.
 - Als een tool geweigerd wordt, accepteer dat en reageer er normaal op.`;
@@ -43,6 +43,18 @@ const TOOLS = [
       parameters: {
         type: 'object',
         properties: { path: { type: 'string', description: 'Volledig pad van het bestand' } },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_image',
+      description: 'Bekijk een afbeelding uit een toegestane map en toon die jou (de AI) als afbeelding. Alleen binnen goedgekeurde mappen.',
+      parameters: {
+        type: 'object',
+        properties: { path: { type: 'string', description: 'Volledig pad van de afbeelding' } },
         required: ['path'],
       },
     },
@@ -228,6 +240,7 @@ function renderMessage(msg) {
 const TOOL_LABELS = {
   list_files: '📁 Maplijst',
   read_file: '📄 Bestand lezen',
+  read_image: '🖼️ Afbeelding bekijken',
   set_wallpaper: '🖼️ Achtergrond wijzigen',
   toggle_wallpaper_lock: '🔒 Achtergrond ver-/ontgrendelen',
   mock_popup: '😜 Plagende pop-up',
@@ -301,6 +314,7 @@ async function runToolDirect(fn, args) {
   switch (fn.name) {
     case 'list_files': return invoke('list_files', { folder: args.folder });
     case 'read_file': return invoke('read_file', { path: args.path });
+    case 'read_image': return invoke('read_image', { path: args.path });
     case 'set_wallpaper': return invoke('set_wallpaper', { path: args.path });
     case 'toggle_wallpaper_lock': return invoke('set_wallpaper_locked', { locked: !!args.locked });
     case 'mock_popup': return invoke('show_popup', { text: String(args.text ?? '') });
@@ -321,7 +335,7 @@ async function executeTool(toolCall) {
   const fn = toolCall.function;
   const args = JSON.parse(fn.arguments || '{}');
   const preapproved =
-    (fn.name === 'list_files' || fn.name === 'read_file') && settings.preapproved_read_files && pathInAllowedFolder(args.folder || args.path || '') ||
+    ((fn.name === 'list_files' || fn.name === 'read_file' || fn.name === 'read_image') && settings.preapproved_read_files && pathInAllowedFolder(args.folder || args.path || '')) ||
     (fn.name === 'set_wallpaper' && settings.preapproved_set_wallpaper);
   if (preapproved) {
     try { return await runToolDirect(fn, args); } catch (e) { return `Fout: ${e}`; }
@@ -370,8 +384,8 @@ async function runAgent() {
     for (const tc of choice.tool_calls) {
       const result = await executeTool(tc);
       const content = typeof result === 'string' ? result : JSON.stringify(result);
-      messages.push({ role: 'tool', tool_call_id: tc.id, name: tc.function.name, content: tc.function.name === 'ui_screenshot' ? 'ok' : content });
-      if (tc.function.name === 'ui_screenshot' && typeof result === 'string' && result.startsWith('data:image')) {
+      messages.push({ role: 'tool', tool_call_id: tc.id, name: tc.function.name, content: (tc.function.name === 'ui_screenshot' || tc.function.name === 'read_image') ? 'ok' : content });
+      if ((tc.function.name === 'ui_screenshot' || tc.function.name === 'read_image') && typeof result === 'string' && result.startsWith('data:image')) {
         screenshots.push(result);
       }
     }
@@ -379,7 +393,7 @@ async function runAgent() {
       messages.push({
         role: 'user',
         content: [
-          { type: 'text', text: 'Hier is de screenshot van het scherm:' },
+          { type: 'text', text: 'Hier is de gevraagde afbeelding:' },
           ...screenshots.map((url) => ({ type: 'image_url', image_url: { url } })),
         ],
       });
@@ -479,20 +493,24 @@ getCurrentWebview().onDragDropEvent(async (event) => {
   }
 }).catch((e) => console.error('drag-drop listener:', e));
 
-// Fallback: voorkom dat de webview naar het bestand navigeert, toon overlay en lees bestanden via File API
-document.addEventListener('dragover', (e) => { e.preventDefault(); dropOverlay.classList.remove('hidden'); });
-document.addEventListener('dragleave', (e) => { if (e.relatedTarget === null) dropOverlay.classList.add('hidden'); });
-document.addEventListener('drop', async (e) => {
+// Drag & drop via HTML5 (native webview drag-drop staat uit): lees het bestand direct uit de drop
+window.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; dropOverlay.classList.remove('hidden'); });
+window.addEventListener('dragenter', (e) => { e.preventDefault(); dropOverlay.classList.remove('hidden'); });
+window.addEventListener('dragleave', (e) => { if (e.relatedTarget === null) dropOverlay.classList.add('hidden'); });
+window.addEventListener('drop', async (e) => {
   e.preventDefault();
   dropOverlay.classList.add('hidden');
   const file = e.dataTransfer?.files?.[0];
   if (!file) return;
   if (IMAGE_EXT.test(file.name)) {
     const buf = await file.arrayBuffer();
-    const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
-    pendingImage = `data:${file.type || 'image/png'};base64,${b64}`;
+    let binary = '';
+    const bytes = new Uint8Array(buf);
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    pendingImage = `data:${file.type || 'image/png'};base64,${btoa(binary)}`;
     attachImg.src = pendingImage;
     attachImg.style.display = '';
+    attachLabel.textContent = '';
     attachPreview.classList.remove('hidden');
   } else if (VIDEO_EXT.test(file.name)) {
     pendingVideo = file.name;
