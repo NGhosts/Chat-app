@@ -1,6 +1,6 @@
 [package]
 name = "companion-chat"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lokale chatbot-desktopapp met scoped PC-toegang"
 edition = "2021"
 
@@ -11,6 +11,12 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+rfd = "0.15"
+base64 = "0.22"
+enigo = "0.2"
+screenshots = "0.8"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
 
 [profile.release]
 opt-level = 2

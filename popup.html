@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      html, body { margin: 0; padding: 0; background: #000; overflow: hidden; height: 100vh; }
+      img { width: 100vw; height: 100vh; object-fit: contain; cursor: pointer; display: block; }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      import { getCurrentWindow } from '@tauri-apps/api/window';
+      const src = new URLSearchParams(location.search).get('src') || '';
+      const img = document.createElement('img');
+      img.src = src;
+      img.title = 'Klik om te sluiten';
+      img.onclick = () => getCurrentWindow().close();
+      document.body.appendChild(img);
+    </script>
+  </body>
+</html>
