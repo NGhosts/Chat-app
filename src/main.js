@@ -711,6 +711,29 @@ document.getElementById('add-folder').onclick = async () => {
   }
 };
 
+document.getElementById('pick-library').onclick = async () => {
+  const p = await invoke('pick_folder');
+  if (p) document.getElementById('library-folder').value = p;
+};
+
+let cycleTimer = null;
+async function cycleTick() {
+  try {
+    const imgs = await invoke('list_images');
+    if (imgs.length) {
+      await invoke('set_wallpaper', { path: imgs[Math.floor(Math.random() * imgs.length)] });
+    }
+  } catch { /* negeer */ }
+}
+function startCycle() {
+  if (cycleTimer) clearInterval(cycleTimer);
+  cycleTimer = null;
+  if (settings.wallpaper_cycle_enabled && settings.library_folder) {
+    cycleTick();
+    cycleTimer = setInterval(cycleTick, Math.max(1, settings.wallpaper_cycle_interval || 15) * 60 * 1000);
+  }
+}
+
 document.getElementById('pick-startup-wallpaper').onclick = async () => {
   const p = await invoke('pick_image');
   if (p) document.getElementById('startup-wallpaper').value = p;
