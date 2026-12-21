@@ -13,7 +13,11 @@ fn canonical(path: &str) -> Result<PathBuf, String> {
 
 pub fn is_within_allowed(settings: &Settings, path: &str) -> Result<bool, String> {
     let target = canonical(path)?;
-    for folder in &settings.allowed_folders {
+    let mut folders = settings.allowed_folders.clone();
+    if !settings.library_folder.is_empty() {
+        folders.push(settings.library_folder.clone());
+    }
+    for folder in &folders {
         if let Ok(base) = canonical(folder) {
             if target.starts_with(&base) {
                 return Ok(true);
@@ -101,6 +105,29 @@ pub fn set_wallpaper(_path: &str) -> Result<(), String> {
 }
 
 const MAX_IMAGE_BYTES: u64 = 10_000_000;
+
+pub fn list_images(settings: &Settings) -> Result<Vec<String>, String> {
+    if settings.library_folder.is_empty() {
+        return Err("Geen afbeeldingenbibliotheek ingesteld".into());
+    }
+    let dir = std::fs::canonicalize(&settings.library_folder).map_err(|e| e.to_string())?;
+    let mut out = vec![];
+    for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())? {
+        let p = entry.map_err(|e| e.to_string())?.path();
+        if p.is_file() && is_image(&p) {
+            out.push(p.display().to_string());
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+fn is_image(p: &std::path::Path) -> bool {
+    matches!(
+        p.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()).as_deref(),
+        Some("jpg") | Some("jpeg") | Some("png") | Some("gif") | Some("webp") | Some("bmp")
+    )
+}
 
 pub fn read_image_data_url(path: &str) -> Result<String, String> {
     let p = Path::new(path);

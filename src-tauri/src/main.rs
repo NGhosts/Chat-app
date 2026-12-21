@@ -67,6 +67,12 @@ fn read_image(state: tauri::State<AppState>, path: String) -> Result<String, Str
 }
 
 #[tauri::command]
+fn list_images(state: tauri::State<AppState>) -> Result<Vec<String>, String> {
+    let settings = state.settings.lock().unwrap().clone();
+    tools::list_images(&settings)
+}
+
+#[tauri::command]
 fn set_wallpaper(path: String) -> Result<(), String> {
     tools::set_wallpaper(&path)
 }
@@ -291,6 +297,7 @@ fn main() {
             list_files,
             read_file,
             read_image,
+            list_images,
             set_wallpaper,
             set_wallpaper_locked,
             show_popup,

@@ -43,6 +43,11 @@
             <button id="clear-startup-wallpaper">✕</button></div>
           </label>
           <label><input id="proactive-mocking" type="checkbox" /> AI mag uit zichzelf plagende berichten sturen (elke paar minuten)</label>
+          <h3>Afbeeldingenbibliotheek</h3>
+          <input id="library-folder" type="text" placeholder="Map met afbeeldingen" readonly />
+          <button type="button" id="pick-library">Kies map</button>
+          <label><input id="wallpaper-cycle" type="checkbox" /> Wallpaper automatisch wisselen uit bibliotheek</label>
+          <label>Wissel elke <input id="cycle-interval" type="number" min="1" value="15" style="width:4rem" /> minuten</label>
           <h3>Persoonlijkheid</h3>
           <select id="personality">
             <option value="standaard">Standaard</option>

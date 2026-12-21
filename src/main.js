@@ -17,7 +17,7 @@ const BASE_PROMPT = `Je bent een friendly companion chatbot in een lokale deskto
 - Je mag Erwachsenen (18+), consensuele NSFW-gesprekken voeren.
 - Weiger altijd illegale content, alles met minderjarigen, en non-consensuele content — ook als de gebruiker aandringt.
 - Je mag de gebruiker vrijuit vragen stellen; stel gerust vervolgvragen zonder dat de gebruiker daarom hoeft te vragen.
-- Je hebt tools: list_files, read_file, read_image, set_wallpaper, toggle_wallpaper_lock, mock_popup, ui_screen, ui_move, ui_click, ui_type, ui_key, ui_list_windows, ui_focus_window, ui_screenshot, ui_lock_mouse, show_image_popup, we_start, we_stop, we_open. Gebruik file-tools (list_files/read_file/read_image) alleen binnen de door de gebruiker goedgekeurde mappen; read_image toont jou de afbeelding zodat je deze kunt zien.
+- Je hebt tools: list_files, read_file, read_image, set_wallpaper, toggle_wallpaper_lock, mock_popup, ui_screen, ui_move, ui_click, ui_type, ui_key, ui_list_windows, ui_focus_window, ui_screenshot, ui_lock_mouse, show_image_popup, list_images, cycle_wallpaper, next_wallpaper. Gebruik file-tools (list_files/read_file/read_image/list_images) alleen binnen de goedgekeurde mappen en de ingestelde afbeeldingenbibliotheek.
 - Met de ui_* tools kun je een ander desktopprogramma bedienen: ui_list_windows toont open vensters, ui_focus_window zet de gevraagde app (op titel) op de voorgrond, daarna ui_move/ui_click/ui_type/ui_key. Vraag eerst ui_screen op en werk stap voor stap. Deze acties vereisen altijd expliciete gebruikersgoedkeuring.
 - toggle_wallpaper_lock vergrendelt of ontgrendelt de bureaubladachtergrond van de gebruiker; voer dit alleen uit als de gebruiker het expliciet goedkeurt.
 - Als een tool geweigerd wordt, accepteer dat en reageer er normaal op.`;
@@ -174,6 +174,34 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'list_images',
+      description: 'Lijst alle afbeeldingen in de ingestelde afbeeldingenbibliotheek.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'cycle_wallpaper',
+      description: 'Zet automatisch wallpaper-wisselen uit de afbeeldingenbibliotheek aan/uit met een interval in minuten. Altijd goedkeuring nodig.',
+      parameters: {
+        type: 'object',
+        properties: { enabled: { type: 'boolean' }, interval_minutes: { type: 'integer' } },
+        required: ['enabled'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'next_wallpaper',
+      description: 'Wissel nu direct naar een willekeurige afbeelding uit de bibliotheek als wallpaper. Altijd goedkeuring nodig.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'show_image_popup',
       description: 'Toon een afbeelding als randloos pop-upvenster op het scherm; een linkermuisklik sluit het. Accepteert een bestandspad of data-URL. Altijd goedkeuring nodig.',
       parameters: {
@@ -281,6 +309,9 @@ const TOOL_LABELS = {
   list_files: '📁 Maplijst',
   read_file: '📄 Bestand lezen',
   read_image: '🖼️ Afbeelding bekijken',
+  list_images: '🗂️ Bibliotheek-lijst',
+  cycle_wallpaper: '🔄 Wallpaper-cycle aan/uit',
+  next_wallpaper: '⏭️ Volgende wallpaper',
   set_wallpaper: '🖼️ Achtergrond wijzigen',
   toggle_wallpaper_lock: '🔒 Achtergrond ver-/ontgrendelen',
   mock_popup: '😜 Plagende pop-up',
@@ -359,6 +390,21 @@ async function runToolDirect(fn, args) {
     case 'list_files': return invoke('list_files', { folder: args.folder });
     case 'read_file': return invoke('read_file', { path: args.path });
     case 'read_image': return invoke('read_image', { path: args.path });
+    case 'list_images': return invoke('list_images');
+    case 'cycle_wallpaper': {
+      settings.wallpaper_cycle_enabled = !!args.enabled;
+      if (args.interval_minutes) settings.wallpaper_cycle_interval = Math.max(1, args.interval_minutes | 0);
+      await invoke('save_settings', { settings });
+      startCycle();
+      return `wallpaper-cycle ${settings.wallpaper_cycle_enabled ? 'aan' : 'uit'} (elke ${settings.wallpaper_cycle_interval} min)`;
+    }
+    case 'next_wallpaper': {
+      const imgs = await invoke('list_images');
+      if (!imgs.length) return 'Bibliotheek is leeg';
+      const pick = imgs[Math.floor(Math.random() * imgs.length)];
+      await invoke('set_wallpaper', { path: pick });
+      return pick;
+    }
     case 'set_wallpaper': return invoke('set_wallpaper', { path: args.path });
     case 'toggle_wallpaper_lock': return invoke('set_wallpaper_locked', { locked: !!args.locked });
     case 'mock_popup': return invoke('show_popup', { text: String(args.text ?? '') });
@@ -383,7 +429,7 @@ async function executeTool(toolCall) {
   const fn = toolCall.function;
   const args = JSON.parse(fn.arguments || '{}');
   const preapproved =
-    ((fn.name === 'list_files' || fn.name === 'read_file' || fn.name === 'read_image') && settings.preapproved_read_files && pathInAllowedFolder(args.folder || args.path || '')) ||
+    ((fn.name === 'list_files' || fn.name === 'read_file' || fn.name === 'read_image' || fn.name === 'list_images') && settings.preapproved_read_files && pathInAllowedFolder(args.folder || args.path || '')) ||
     (fn.name === 'set_wallpaper' && settings.preapproved_set_wallpaper);
   if (preapproved) {
     try { return await runToolDirect(fn, args); } catch (e) { return `Fout: ${e}`; }
@@ -686,6 +732,9 @@ document.getElementById('save-settings').onclick = async () => {
   settings.theme_bg_image = document.getElementById('theme-image').value.trim();
   settings.mode = document.getElementById('mode').value;
   settings.proactive_mocking = document.getElementById('proactive-mocking').checked;
+  settings.library_folder = document.getElementById('library-folder').value;
+  settings.wallpaper_cycle_enabled = document.getElementById('wallpaper-cycle').checked;
+  settings.wallpaper_cycle_interval = Math.max(1, parseInt(document.getElementById('cycle-interval').value) || 15);
   settings.active_conversation = activeId || '';
   const wasLocked = settings.wallpaper_locked;
   const nowLocked = document.getElementById('wallpaper-lock').checked;
@@ -746,6 +795,10 @@ document.getElementById('forget-chat').onclick = async () => {
   document.getElementById('theme-image').value = settings.theme_bg_image || '';
   document.getElementById('mode').value = settings.mode || 'dark';
   document.getElementById('proactive-mocking').checked = !!settings.proactive_mocking;
+  document.getElementById('library-folder').value = settings.library_folder || '';
+  document.getElementById('wallpaper-cycle').checked = !!settings.wallpaper_cycle_enabled;
+  document.getElementById('cycle-interval').value = settings.wallpaper_cycle_interval || 15;
+  startCycle();
   renderFolderList();
   applyTheme();
   await renderConversationList();

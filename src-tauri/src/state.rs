@@ -8,6 +8,9 @@ use std::sync::Mutex;
 pub struct Settings {
     pub api_key: String,
     pub allowed_folders: Vec<String>,
+    pub library_folder: String,
+    pub wallpaper_cycle_enabled: bool,
+    pub wallpaper_cycle_interval: u32,
     pub preapproved_read_files: bool,
     pub preapproved_set_wallpaper: bool,
     pub wallpaper_locked: bool,
