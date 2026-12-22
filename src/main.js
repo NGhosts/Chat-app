@@ -439,6 +439,29 @@ async function executeTool(toolCall) {
   try { return await runToolDirect(fn, args); } catch (e) { return `Fout: ${e}`; }
 }
 
+// Houd het aantal afbeeldingen in de API-aanroep beperkt (limiet is 100 in totaal)
+function sanitizeForApi(msgs) {
+  const MAX_IMAGES = 50;
+  let imageCount = 0;
+  const out = [];
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.role === 'user' && Array.isArray(m.content)) {
+      const parts = m.content.map((p) => {
+        if (p.type === 'image_url') {
+          if (imageCount < MAX_IMAGES) { imageCount++; return p; }
+          return { type: 'text', text: '[afbeelding uit geschiedenis weggelaten]' };
+        }
+        return p;
+      });
+      out.unshift({ ...m, content: parts });
+    } else {
+      out.unshift(m);
+    }
+  }
+  return out;
+}
+
 async function callModel() {
   const res = await fetch(API_URL, {
     method: 'POST',
@@ -448,7 +471,7 @@ async function callModel() {
     },
     body: JSON.stringify({
       model: MODEL,
-      messages: [{ role: 'system', content: systemPrompt() }, ...messages.filter((m) => m.role !== 'system')],
+      messages: [{ role: 'system', content: systemPrompt() }, ...sanitizeForApi(messages.filter((m) => m.role !== 'system'))],
       tools: TOOLS,
     }),
   });
