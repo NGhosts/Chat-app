@@ -4,9 +4,87 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Companion Chat</title>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="app">Companion Chat — scaffold</div>
+    <div id="app">
+      <aside id="sidebar">
+        <button id="new-chat">＋ Nieuwe chat</button>
+        <ul id="conversation-list"></ul>
+      </aside>
+
+      <div id="main">
+        <div id="drop-overlay" class="hidden">📥 Laat los om toe te voegen</div>
+        <header>
+          <h1 id="chat-title">Companion Chat</h1>
+          <div class="header-actions">
+            <button id="forget-chat" title="Vergeet dit gesprek (historie wissen)">🧠 vergeet</button>
+            <button id="mode-toggle" title="Wissel licht/donker">🌙</button>
+            <button id="settings-btn" title="Instellingen">⚙</button>
+          </div>
+        </header>
+
+        <aside id="settings-panel" class="hidden">
+          <h2>Instellingen</h2>
+          <label>Mistral API-sleutel
+            <input id="api-key" type="password" placeholder="lokaal opgeslagen" />
+          </label>
+          <h3>Toegestane mappen</h3>
+          <ul id="folder-list"></ul>
+          <button id="add-folder">+ Map toevoegen</button>
+          <h3>Pre-goedkeuring</h3>
+          <label><input id="pre-read" type="checkbox" /> AI mag bestanden lezen in toegestane mappen zonder te vragen</label>
+          <label><input id="pre-wallpaper" type="checkbox" /> AI mag de achtergrond wijzigen zonder te vragen</label>
+          <label><input id="wallpaper-lock" type="checkbox" /> Achtergrond vergrendelen (alleen de AI kan nog wijzigen)</label>
+          <h3>Bij opstarten</h3>
+          <label>Achtergrond direct instellen op:
+            <div class="row"><input id="startup-wallpaper" type="text" placeholder="geen" readonly />
+            <button id="pick-startup-wallpaper">Kies…</button>
+            <button id="clear-startup-wallpaper">✕</button></div>
+          </label>
+          <label><input id="proactive-mocking" type="checkbox" /> AI mag uit zichzelf plagende berichten sturen (elke paar minuten)</label>
+          <h3>Afbeeldingenbibliotheek</h3>
+          <input id="library-folder" type="text" placeholder="Map met afbeeldingen" readonly />
+          <button type="button" id="pick-library">Kies map</button>
+          <label><input id="wallpaper-cycle" type="checkbox" /> Wallpaper automatisch wisselen uit bibliotheek</label>
+          <label>Wissel elke <input id="cycle-interval" type="number" min="1" value="15" style="width:4rem" /> minuten</label>
+          <h3>Persoonlijkheid</h3>
+          <select id="personality">
+            <option value="standaard">Standaard</option>
+            <option value="vriendelijk">Vriendelijk & warm</option>
+            <option value="direct">Kort & zakelijk</option>
+            <option value="sarcastisch">Droog & sarcastisch</option>
+            <option value="roleplay">Meeslepende roleplay-partner (18+, consensueel)</option>
+          </select>
+          <h3>Uiterlijk</h3>
+          <label>Modus
+            <select id="mode">
+              <option value="dark">Donker</option>
+              <option value="light">Licht</option>
+            </select>
+          </label>
+          <label>Achtergrondkleur
+            <input id="theme-color" type="color" value="#14121f" />
+          </label>
+          <label>Achtergrondafbeelding
+            <div class="row"><input id="theme-image" type="text" placeholder="geen" readonly />
+            <button id="pick-theme-image">Kies…</button>
+            <button id="clear-theme-image">✕</button></div>
+          </label>
+          <button id="save-settings">Opslaan</button>
+          <p id="settings-status"></p>
+        </aside>
+
+        <main id="chat"></main>
+
+        <form id="composer">
+          <button type="button" id="attach-btn" title="Foto toevoegen">📎</button>
+          <div id="attach-preview" class="hidden"><div id="attach-items"></div><button type="button" id="attach-remove">✕</button></div>
+          <input id="input" type="text" placeholder="Typ een bericht…" autocomplete="off" />
+          <button type="submit">Verstuur</button>
+        </form>
+      </div>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

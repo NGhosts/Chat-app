@@ -5,3 +5,4 @@ dist/
 *.dll
 src-tauri/target/
 .DS_Store
+src-tauri/gen/
